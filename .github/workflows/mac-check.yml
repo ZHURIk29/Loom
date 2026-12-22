@@ -1,0 +1,31 @@
+name: mac-check
+on:
+  push:
+    branches: [mac-check]
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        tree: [base, change]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Select the base
+        if: matrix.tree == 'base'
+        run: git fetch -q https://github.com/TelegramMessenger/Loom.git 01d0333325a7cd2676b8c8681e41b82eb259a2d6 && git checkout -q 01d0333325a7cd2676b8c8681e41b82eb259a2d6
+      - run: ls -d /Applications/Xcode*; swift --version; git log -1 --oneline
+      - name: Build
+        run: set -o pipefail; swift build 2>&1 | grep -E 'error|Compiling|Build' | tail -60
+      - name: Build tests
+        run: set -o pipefail; swift build --build-tests 2>&1 | grep -E 'error|Build' | tail -60
+      - name: Test
+        run: set -o pipefail; swift test --skip-build --filter 'ProgressTests|LayerHelpersTests|LoomUIPortableTests|LinearProgress|Theme|BenchDriver|SourceRaster|Raster|LoomToolsTests' --skip TextKeyframeTrackTests 2>&1 | grep -vE "started|passed" | tail -120
+      - name: Text keyframes
+        if: always()
+        run: set -o pipefail; swift test --skip-build --filter TextKeyframeTrackTests 2>&1 | grep -vE "started|passed" | tail -120
