@@ -1,0 +1,21 @@
+name: mac-qr
+on:
+  push:
+    branches: [mac-qr]
+permissions:
+  contents: read
+jobs:
+  qr:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: TelegramMessenger/Loom
+          ref: 628e35038ac89f21634fdb84883bb9fb4321e9b9
+          path: Loom
+      - name: Build tests
+        run: set -o pipefail; swift build --build-tests 2>&1 | grep -E 'error|Build' | tail -60
+      - name: Test
+        run: set -o pipefail; swift test --skip-build 2>&1 | grep -v started | tail -60
