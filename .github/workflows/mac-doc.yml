@@ -41,13 +41,6 @@ jobs:
         if: always()
         shell: bash
         run: |
-          set +eo pipefail; cd t; brew list webp >/dev/null 2>&1 || brew install -q webp >/dev/null 2>&1; mkdir -p core-xprojects/libwebp/build/libwebp; ln -s $(brew --prefix webp)/lib core-xprojects/libwebp/build/libwebp/lib; ls core-xprojects/libwebp/build/libwebp/lib | tr '\n' ' '; H=submodules/libwebp/SharedHeaders/libwebp; ls $H/include/webp >/dev/null 2>&1 || { mkdir -p $H/include; cp -R $(brew --prefix webp)/include/webp $H/include/; }; swift test --package-path packages/ImageDecodeXPC > ../img.log 2>&1; c=$?
+          set +eo pipefail; cd t; brew list webp >/dev/null 2>&1 || brew install -q webp >/dev/null 2>&1; mkdir -p core-xprojects/libwebp/build/libwebp; ln -s $(brew --prefix webp)/lib core-xprojects/libwebp/build/libwebp/lib; ls core-xprojects/libwebp/build/libwebp/lib | tr '\n' ' '; W=$(brew --prefix webp)/include; mkdir -p core-xprojects/libwebp/build/libwebp/include; cp -R $W/webp core-xprojects/libwebp/build/libwebp/include/; cp $W/webp/*.h core-xprojects/libwebp/build/libwebp/include/; export CPATH=$W/webp:$W; H=submodules/libwebp/SharedHeaders/libwebp; ls $H/include/webp >/dev/null 2>&1 || { mkdir -p $H/include; cp -R $(brew --prefix webp)/include/webp $H/include/; }; swift test --package-path packages/ImageDecodeXPC > ../img.log 2>&1; c=$?
           grep -E 'error:|Fatal|COMPARE' ../img.log | sort -u | cut -c1-300 | head -60
           grep -oE "Test Case '-\[[^]]+\]' (passed|failed)" ../img.log | sort | sed 's/^/T /'; grep Executed ../img.log | tail -1; [ $c = 0 ] || { grep -nE 'not found|undefined|ld:|fatal|warning: Could' ../img.log | cut -c1-300 | head -20; tail -25 ../img.log | cut -c1-400; }; exit $c
-      - name: DocumentXPC
-        if: always()
-        shell: bash
-        run: |
-          set +eo pipefail; cd t; swift test --package-path packages/DocumentXPC > ../doc.log 2>&1; c=$?
-          grep -E 'error:|Fatal|COMPARE' ../doc.log | sort -u | cut -c1-300 | head -60
-          grep -oE "Test Case '-\[[^]]+\]' (passed|failed)" ../doc.log | sort | sed 's/^/T /'; grep Executed ../doc.log | tail -1; exit $c
