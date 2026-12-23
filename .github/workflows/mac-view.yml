@@ -1,7 +1,7 @@
-name: mac-doc
+name: mac-view
 on:
   push:
-    branches: [mac-doc]
+    branches: [mac-view]
 permissions:
   contents: read
 jobs:
@@ -26,19 +26,16 @@ jobs:
           for m in packages/Loom submodules/regex submodules/libprisma submodules/tlottie third-party/twidget submodules/nova submodules/tinyasr; do git submodule update -q --init --depth 1 -- $m || echo "error: no $m"; done
           rmdir submodules/telegram-ios; git clone -q --depth 1 --filter=blob:none https://github.com/TelegramMessenger/Telegram-iOS.git submodules/telegram-ios
           rm -rf submodules/telegram-ios/submodules/RingBuffer; ln -s ../../../packages/RingBuffer submodules/telegram-ios/submodules/RingBuffer
-      - name: DocumentXPC
+      - uses: actions/checkout@v4
+        with:
+          path: mine
+      - name: Preview
         shell: bash
         run: |
-          set +eo pipefail; cd t; swift test --package-path packages/DocumentXPC > ../doc.log 2>&1; c=$?
-          grep -E 'error:|Fatal|Executed' ../doc.log | sort -u | cut -c1-300 | head -60
-          grep -oE "Test Case '-\[[^]]+\]' (passed|failed)" ../doc.log | sort | sed 's/^/T /'; tail -5 ../doc.log; exit $c
-      - name: InstantPageRendering
-        if: always()
-        shell: bash
-        run: |
-          set +eo pipefail; cd t; swift build --package-path packages/InstantPageRendering > ../page.log 2>&1; c=$?; grep -E 'error' ../page.log | sort -u | cut -c1-300 | head -30; tail -5 ../page.log; exit $c
-      - name: InputTextView
-        if: always()
-        shell: bash
-        run: |
-          set +eo pipefail; cd t; swift build --build-tests --package-path packages/InputTextView > ../input.log 2>&1; c=$?; grep -E 'error' ../input.log | sort -u | cut -c1-300 | head -30; tail -5 ../input.log; exit $c
+          set +eo pipefail; P=t/packages; V=$P/PreviewCheck; R=$P/InstantPageRendering
+          mkdir -p $V/Sources/InstantPageRendering $V/Tests/InstantPageRenderingTests; cp mine/view/Package.swift $V/
+          cp $R/Sources/InstantPageRendering/DocumentPreviewRenderer.swift $V/Sources/InstantPageRendering/
+          cp $R/Tests/InstantPageRenderingTests/DocumentPreviewTests.swift $V/Tests/InstantPageRenderingTests/
+          printf 'import PlatformMac\n' > $V/Tests/InstantPageRenderingTests/Mac.swift
+          swift test --package-path $V > out.log 2>&1; c=$?
+          grep -E "error:|Fatal|Executed|Test Case.*(passed|failed)" out.log | sort -u | cut -c1-300 | head -60; tail -5 out.log | cut -c1-400; exit $c
