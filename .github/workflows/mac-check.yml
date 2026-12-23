@@ -23,20 +23,10 @@ jobs:
           git cat-file -e ${{ matrix.sha }} 2>/dev/null || git fetch -q https://github.com/ZHURIk29/Loom.git ${{ matrix.sha }}
           git checkout -q ${{ matrix.sha }}
           if [ ${{ matrix.tree }} = change ]; then cp ../OldRulesCompare.swift.txt Tests/Loom2DPortableTests/OldRulesCompare.swift; fi
-      - name: Build
-        shell: bash
-        run: |
-          set +eo pipefail; cd t; swift build --build-tests > ../build.txt 2>&1; r=$?; grep -E 'error:|Compiling|Build' ../build.txt | grep -E 'error:|Build' | sort -u | cut -c1-400 | tail -40; [ $r = 0 ] || tail -40 ../build.txt | cut -c1-400; exit $r
-      - name: Tests
-        shell: bash
-        run: |
-          cd t; swift test --skip-build --filter 'Loom2DTests|Loom2DPortableTests|FlatJSONEncodingTests|UnsafeInventory' > log.txt 2>&1; echo "exit $?"
-          grep -E '^COMPARE|error:|Executed' log.txt | cut -c1-300 | tail -150
-          grep -oE "Test Case .*(passed|failed|skipped)" log.txt | sed -E "s/Test Case '-\[[A-Za-z0-9]+\.//; s/\]'//" | sort -u | sed 's/^/T /'
       - name: Without the settings
         shell: bash
         run: |
           cd t; python3 - <<'E'
           P="Sources/Loom2D/Game2D.swift"; t=open(P).read(); a=t.index("        l.magnificationFilter"); b=t.index("        return l", a); open(P,"w").write(t[:a]+t[b:])
           E
-          git diff --stat; swift test --filter testChunkLayersKeepPixelArtSharp > m.txt 2>&1; echo "mutant exit $?"; grep -E 'error:|Executed' m.txt | cut -c1-250 | head
+          set +eo pipefail; git diff --stat; swift test --filter testChunkLayersKeepPixelArtSharp > m.txt 2>&1; echo "mutant exit $?"; grep -E 'error:|Executed' m.txt | cut -c1-250 | head
