@@ -29,6 +29,8 @@ final class P2Deformable {
         self.drag = drag
     }
 
+    func intersects(_ bounds: CGRect) -> Bool { drawing.path?.boundingBox.intersects(bounds) == true }
+
     func remove() {
         if let layer = maskedLayer, layer.mask === clipping { layer.mask = priorMask }
         maskedLayer = nil

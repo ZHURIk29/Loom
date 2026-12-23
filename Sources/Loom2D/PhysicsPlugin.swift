@@ -179,22 +179,11 @@ public final class LoomPhysicsPlugin: LoomViewPlugin {
         var rest: [CGPoint]
         var origin: CGPoint
         var started: Double
-        var spring: LetterSpring
-        var snap: [(dx: CGFloat, dy: CGFloat, angle: CGFloat)]?
-        var snapStart: Double = 0
+        var spring: P2LetterSpring
+        var snap: P2LetterSnap?
     }
 
     static let letterCategory: UInt32 = 0x2000_0000
-    static let letterSnapSeconds = 0.12
-    static let letterTimeout = 6.0
-    static let letterCatchBand: CGFloat = 1
-
-    struct LetterSpring {
-        var hertz: Float
-        var damping: Float
-        var catchAfter: Double
-        var gravityScale: Float
-    }
 
     struct Watcher {
         var name: String
@@ -459,7 +448,7 @@ public final class LoomPhysicsPlugin: LoomViewPlugin {
                         }
                         if brokenBodies[key] == child.style.body {
                             brokenSeen[key] = child.style.body
-                            (child.renderObject as? CALayer)?.opacity = 0
+                            conceal(child)
                             continue
                         }
                         if let i = existing { remove(at: i) }
@@ -906,6 +895,16 @@ public final class LoomPhysicsPlugin: LoomViewPlugin {
                 || run.milliseconds >= budget.runMilliseconds * slowdown || run.slowFrames >= budget.slowFramesToStop else { return false }
         freezeRun()
         return true
+    }
+
+    func conceal(_ element: Element) { (element.renderObject as? CALayer)?.opacity = 0 }
+
+    func place(_ i: Int, _ pose: P2LetterPose, in letters: LoomLetters) {
+        var t = CATransform3DIdentity
+        t.m11 = pose.cosine; t.m12 = pose.sine
+        t.m21 = -pose.sine; t.m22 = pose.cosine
+        t.m41 = pose.dx; t.m42 = pose.dy
+        letters.setTransform(i, t)
     }
 
     static func focused(_ view: LoomView) -> Bool {

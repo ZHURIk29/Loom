@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import LoomCore
 import LoomSIMD
 
@@ -66,7 +66,7 @@ extension LoomPhysicsPlugin {
                 append("physicsBreak", [.string(element.style.id), .string("body"), .double(Double(impulse))])
                 brokenBodies[ObjectIdentifier(element)] = element.style.body
                 remove(at: i)
-                (element.renderObject as? CALayer)?.opacity = 0
+                conceal(element)
             }
         }
         if handlers.contains("physicsWake") || handlers.contains("physicsSleep") {
@@ -138,7 +138,7 @@ extension LoomPhysicsPlugin {
             var result = world.region(V2(x, y) / config.scale, V2(x2, y2) / config.scale).map(eventID).filter { !$0.isEmpty }
             let bounds = CGRect(x: CGFloat(min(x, x2)), y: CGFloat(min(y, y2)), width: CGFloat(abs(x2 - x)), height: CGFloat(abs(y2 - y)))
             for model in deformables {
-                if let id = model.element?.style.id, !id.isEmpty, model.drawing.path?.boundingBox.intersects(bounds) == true { result.append(id) }
+                if let id = model.element?.style.id, !id.isEmpty, model.intersects(bounds) { result.append(id) }
             }
             return .list(Set(result).sorted().prefix(64).map(Value.string))
         default:
@@ -147,52 +147,12 @@ extension LoomPhysicsPlugin {
     }
 }
 
-struct P2Coupling {
-    enum Kind { case gear, pulley(V2, V2) }
-    var kind: Kind
-    var ratio: Float
-    var reference: Float
-    var angleA: Float = 0
-    var angleB: Float = 0
-    var impulse: Float = 0
-}
-
 extension LoomPhysicsPlugin {
     func solveCouplings(_ h: Float) {
         for i in records.indices {
-            guard var c = records[i].coupling else { continue }
             let a = records[i].target, b = records[i].owner
-            guard world.isAwake(a) || world.isAwake(b) else { continue }
-            switch c.kind {
-            case .gear:
-                let a1 = world.angle(a), b1 = world.angle(b)
-                let tau = 2 * Float.pi
-                c.reference += (a1 - c.angleA).remainder(dividingBy: tau) + c.ratio * (b1 - c.angleB).remainder(dividingBy: tau)
-                (c.angleA, c.angleB) = (a1, b1)
-                let ia = world.inertia(a), ib = world.inertia(b)
-                let weight = (ia > 0 ? 1 / ia : 0) + (ib > 0 ? c.ratio * c.ratio / ib : 0)
-                guard weight > 0 else { continue }
-                let speed = world.angularVelocity(a) + c.ratio * world.angularVelocity(b)
-                let impulse = -(speed + min(max(c.reference * 0.16 / h, -20), 20)) / weight
-                world.applyAngularImpulse(a, impulse)
-                world.applyAngularImpulse(b, impulse * c.ratio)
-                c.impulse = abs(impulse)
-            case let .pulley(guideA, guideB):
-                let da = world.position(a) - guideA, db = world.position(b) - guideB
-                let la = length(da), lb = length(db)
-                guard la > 0.001, lb > 0.001 else { continue }
-                let ua = da / la, ub = db / lb
-                let ma = world.mass(a), mb = world.mass(b)
-                let weight = (ma > 0 ? 1 / ma : 0) + (mb > 0 ? c.ratio * c.ratio / mb : 0)
-                guard weight > 0 else { continue }
-                let speed = dot(world.linearVelocity(a), ua) + c.ratio * dot(world.linearVelocity(b), ub)
-                let error = la + c.ratio * lb - c.reference
-                let impulse = -(speed + min(max(error * 0.16 / h, -20), 20)) / weight
-                world.applyLinearImpulse(a, ua * impulse)
-                world.applyLinearImpulse(b, ub * (impulse * c.ratio))
-                c.impulse = abs(impulse)
-            }
-            records[i].coupling = c
+            guard records[i].coupling != nil, world.isAwake(a) || world.isAwake(b) else { continue }
+            records[i].coupling?.solve(a, b, in: world, step: h)
         }
     }
 }

@@ -534,6 +534,7 @@ final class PhysicsTests: XCTestCase {
         XCTAssertFalse(tree.nodes[tree.root].enlarged)
     }
 
+    #if canImport(Darwin)
     func testNoAllocationsPerStep() {
         let w = P2World()
         _ = ground(w, width: 80)
@@ -546,6 +547,7 @@ final class PhysicsTests: XCTestCase {
         malloc_zone_statistics(nil, &after)
         XCTAssertLessThanOrEqual(Int(after.blocks_in_use) - Int(before.blocks_in_use), 0)
     }
+    #endif
 
     func testRejectsNonFiniteInput() {
         let w = P2World()
