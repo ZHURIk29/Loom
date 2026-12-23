@@ -13,9 +13,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {tree: base, sha: 653a97b982a322b7b1edbf3dbb8d51103271813a}
-          - {tree: change, sha: 4ab22e2b91a78c6e4cdd0422d534d8db50074f1d}
+          - {tree: base, sha: 38c6e275c6c959d0ce46a9db5033df466999db2d}
+          - {tree: change, sha: cb8cb7bae3846029e2316442c1775b7ec3e0a7c6}
     steps:
+      - uses: actions/checkout@v4
       - name: Sources
         shell: bash
         run: |
@@ -26,19 +27,16 @@ jobs:
           for m in packages/Loom submodules/regex submodules/libprisma submodules/tlottie third-party/twidget submodules/nova submodules/tinyasr; do git submodule update -q --init --depth 1 -- $m || echo "error: no $m"; done
           rmdir submodules/telegram-ios; git clone -q --depth 1 --filter=blob:none https://github.com/TelegramMessenger/Telegram-iOS.git submodules/telegram-ios
           rm -rf submodules/telegram-ios/submodules/RingBuffer; ln -s ../../../packages/RingBuffer submodules/telegram-ios/submodules/RingBuffer
+      - name: Compare
+        if: matrix.tree == 'change'
+        shell: bash
+        run: |
+          cd t; D=packages/DocumentXPC; T=$D/Tests/DocumentXPCTests; cp ../Compare.swift.txt $T/CompareTests.swift
+          { echo '@testable import DocumentXPC'; git show 38c6e275c6c959d0ce46a9db5033df466999db2d:$D/Sources/DocumentXPC/DocumentSubjectWire.swift | sed -e 's/enum DocumentSubjectWire/enum OldSubjectWire/' -e '/^public struct DocumentLiftedSubject/,/^}/d'; } > $T/OldSubject.swift
+          { echo '@testable import DocumentXPC'; git show 38c6e275c6c959d0ce46a9db5033df466999db2d:$D/Sources/DocumentXPC/DocumentRecognitionPixels.swift | sed -e 's/enum DocumentRecognitionPixels/enum OldRecognitionPixels/' -e '/^public typealias/d'; } > $T/OldPixels.swift
       - name: DocumentXPC
         shell: bash
         run: |
           set +eo pipefail; cd t; swift test --package-path packages/DocumentXPC > ../doc.log 2>&1; c=$?
-          grep -E 'error:|Fatal|Executed' ../doc.log | sort -u | cut -c1-300 | head -60
+          grep -E 'error:|Fatal|Executed|COMPARE' ../doc.log | sort -u | cut -c1-300 | head -60
           grep -oE "Test Case '-\[[^]]+\]' (passed|failed)" ../doc.log | sort | sed 's/^/T /'; tail -5 ../doc.log; exit $c
-      - name: InstantPageRendering
-        if: always()
-        shell: bash
-        run: |
-          set +eo pipefail; cd t; swift build --package-path packages/InstantPageRendering > ../page.log 2>&1; c=$?; grep -E 'error' ../page.log | sort -u | cut -c1-300 | head -30; tail -5 ../page.log; exit $c
-      - name: InputTextView
-        if: always()
-        shell: bash
-        run: |
-          set +eo pipefail; cd t; swift build --build-tests --package-path packages/InputTextView > ../input.log 2>&1; c=$?; grep -E 'error' ../input.log | sort -u | cut -c1-300 | head -30; tail -5 ../input.log; exit $c
