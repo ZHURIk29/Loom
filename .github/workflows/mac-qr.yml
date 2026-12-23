@@ -9,17 +9,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26, macos-15-intel]
+        os: [macos-26, macos-26-intel, macos-15-intel]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          path: qr
       - uses: actions/checkout@v4
         with:
           repository: TelegramMessenger/Loom
           ref: 628e35038ac89f21634fdb84883bb9fb4321e9b9
-          path: Loom
+          path: qr/Loom
+      - run: ls -d /Applications/Xcode*; X=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1); [ -n "$X" ] && echo "DEVELOPER_DIR=$X/Contents/Developer" >> $GITHUB_ENV; true
       - name: Build tests
-        run: set -o pipefail; swift build --build-tests 2>&1 | grep -E 'error|Build' | tail -60
+        working-directory: qr
+        run: swift --version; set -o pipefail; swift build --build-tests 2>&1 | grep -E 'error|Build' | tail -60
       - name: Test
-        run: set -o pipefail; swift test --skip-build 2>&1 | grep -v started | tail -60
+        working-directory: qr
+        run: swift --version; set -o pipefail; swift test --skip-build 2>&1 | grep -v started | tail -60
