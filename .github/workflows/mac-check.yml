@@ -13,6 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - {tree: base, sha: 878de1cf59341ee4af9cde399b93f1f446a07997}
           - {tree: change, sha: 4298292c994dd28f6579b4bf23924785ef13fa4e}
     steps:
       - uses: actions/checkout@v4
@@ -26,9 +27,15 @@ jobs:
       - name: Build
         shell: bash
         run: |
-          cd t; set -o pipefail; swift build -j 3 --build-tests > build.txt 2>&1; r=$?; grep -E 'error|Build' build.txt | tail -60; exit $r
+          cd t; swift --version; sysctl -n hw.memsize hw.ncpu; df -h . | tail -1
+          ( while true; do echo "$(date +%T) $(sysctl -n vm.swapusage) | $(ps -axo rss=,etime=,args= | grep swift-frontend | grep -v grep | sort -rn | head -2 | sed -E 's/ -frontend.*-module-name ([A-Za-z0-9_]+).*/ \1/' | cut -c1-120 | tr '\n' ';')" >> ../mem.txt; sleep 15; done ) & W=$!
+          set +eo pipefail
+          for t in "--target Loom2D" "--build-tests"; do
+            s=$(date +%s); swift build -j 2 $t > ../build.txt 2>&1; r=$?; echo "== swift build $t: exit $r in $(( $(date +%s) - s )) s"
+            grep -E 'error|warning: unre|Killed|signal|space' ../build.txt | sort -u | cut -c1-400 | tail -40; [ $r = 0 ] || { tail -40 ../build.txt | cut -c1-500; break; }
+          done
+          kill $W; echo "== memory"; awk 'NR%8==1' ../mem.txt | tail -40; df -h . | tail -1; exit $r
       - name: Tests
-        if: always()
         shell: bash
         run: |
           cd t; swift test --skip-build --filter 'Loom2DTests|Loom2DPortableTests|GameCore3DTests|UnsafeInventory' > log.txt 2>&1; echo "exit $?"
