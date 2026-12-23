@@ -45,14 +45,14 @@ final class ScrollBar {
     var pointer = CGPoint.zero
     var isFrozen = false
 
-    func target(at p: CGPoint, in screen: Screen) -> (track: Track, at: CGPoint)? {
+    func target(at p: CGPoint, in screen: Screen, hits: PointerHits? = nil) -> (track: Track, at: CGPoint)? {
         #if os(Android)
         return nil
         #else
         guard !isFrozen else { return nil }
-        let hits = screen.scrollAndCover(at: p)
-        guard let (e, at) = hits.scroll, let track = Track(e), track.contains(at),
-              let front = hits.cover?.element else { return nil }
+        let found = screen.scrollAndCover(at: p, in: hits)
+        guard let (e, at) = found.scroll, let track = Track(e), track.contains(at),
+              let front = found.cover?.element else { return nil }
         return sequence(first: front, next: \.parent).contains { $0 === e } ? (track, at) : nil
         #endif
     }

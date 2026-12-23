@@ -459,10 +459,23 @@ final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
         return found
     }
 
-    func scrollAndCover(at p: CGPoint) -> (scroll: (element: Element, local: CGPoint)?, cover: (element: Element, local: CGPoint)?) {
+    func hits(at p: CGPoint) -> PointerHits {
+        var hits = PointerHits()
+        _ = hit(runtime.root, p) { e, local in
+            hits.add(e, at: local)
+            return false
+        }
+        return hits
+    }
+
+    private func first(in hits: PointerHits, _ match: (Element) -> Bool) -> (element: Element, local: CGPoint)? {
+        hits.first { e, _ in match(e) }.flatMap { isBusy($0.element) ? nil : $0 }
+    }
+
+    func scrollAndCover(at p: CGPoint, in hits: PointerHits? = nil) -> (scroll: (element: Element, local: CGPoint)?, cover: (element: Element, local: CGPoint)?) {
         var scroll: (element: Element, local: CGPoint)?
         var cover: (element: Element, local: CGPoint)?
-        _ = hit(runtime.root, p) { e, local in
+        func note(_ e: Element, _ local: CGPoint) -> Bool {
             if scroll == nil, ScrollBar.scrolls(e), e.maxScrollOffset > 0 {
                 scroll = (e, local)
                 if cover == nil { cover = (e, local) }
@@ -470,6 +483,7 @@ final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
             if cover == nil, ScrollBar.covers(e) { cover = (e, local) }
             return scroll != nil && cover != nil
         }
+        _ = hits.map { $0.first(where: note) } ?? hit(runtime.root, p, note)
         if let found = scroll, isBusy(found.element) { scroll = nil }
         if let found = cover, isBusy(found.element) { cover = nil }
         return (scroll, cover)
@@ -622,13 +636,14 @@ final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
 
     private func hover(_ point: CGPoint?, leavingAt: CGPoint? = nil, cause: LoomHoverHandler.Cause = .content) {
         pointer = point
-        let p = showBar(at: point) ? nil : point
+        var hits = painter.bar.isPressed ? nil : point.map(hits(at:))
+        let p = showBar(at: point, in: hits) ? nil : point
         var tooltipHit: (element: Element, local: CGPoint)?
         var topHit: (element: Element, local: CGPoint)?
         var hoverHit: (element: Element, local: CGPoint)?
         let showsTooltip = painter.pressed == nil && gesture?.active != true && painter.reorder?.drag.isActive != true
-        if let p {
-            _ = hit(runtime.root, p) { e, local in
+        if p != nil {
+            _ = hits?.first { e, local in
                 if showsTooltip, tooltipHit == nil, !e.style.tooltip.isEmpty { tooltipHit = (e, local) }
                 if topHit == nil, !e.kind.isTransparent { topHit = (e, local) }
                 if runtime.hoverHandlers, hoverHit == nil, e.style.onHover != nil && !e.style.disabled { hoverHit = (e, local) }
@@ -637,12 +652,12 @@ final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
         }
         let top = topHit.flatMap { !isBusy($0.element) ? $0 : nil }
         hoverSegments(p, top: top?.element)
-        hoverScrub(p)
+        if hoverScrub(p, in: hits) { hits = p.map(self.hits(at:)) }
         tooltips.aim(at: tooltipHit.flatMap { !isBusy($0.element) ? $0.element : nil }, p)
         painter.hovered = top?.element
         if let top, [.chart, .pieChart].contains(top.element.kind) { painter.chartPointer = top.local }
         let found = hoverHit.flatMap { !isBusy($0.element) ? $0 : nil }
-        hoverLooks(at: p)
+        hoverLooks(in: p == nil ? nil : hits)
         hoverHandler.update(found, cause: cause, leavingAt: { old in
             guard let point = p ?? leavingAt, LoomLazyAnchor.isAttached(old, in: runtime) else { return nil }
             return window(old).inverse?.apply(point)
@@ -821,10 +836,10 @@ final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
 
     var highlighted: Element? { painter.hoverColored }
 
-    private func hoverLooks(at p: CGPoint?) {
+    private func hoverLooks(in hits: PointerHits?) {
         var colored: Element?, content: Element?
-        if let p, painter.hoverColors || painter.stateContent {
-            _ = hit(runtime.root, p) { e, _ in
+        if let hits, painter.hoverColors || painter.stateContent {
+            _ = hits.first { e, _ in
                 guard !e.style.disabled else { return false }
                 if colored == nil, painter.hoverColors, e.style.hoverColor != nil { colored = e }
                 if content == nil, painter.stateContent, painter.changesContent(e) { content = e }
@@ -1662,19 +1677,21 @@ final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
         }
     }
 
-    private func hoverScrub(_ p: CGPoint?) {
-        guard runtime.scrubHandlers || scrubHover != nil else { return }
-        if let e = drag, SeekBar.takes(e) || SeekBar.hasKnob(e) { return }
-        let found = p.flatMap { hit($0) { $0.kind == .slider && $0.style.onScrub != nil && !$0.style.disabled } }
-        if let old = scrubHover, old.element !== found?.element {
+    private func hoverScrub(_ p: CGPoint?, in hits: PointerHits?) -> Bool {
+        guard runtime.scrubHandlers || scrubHover != nil else { return false }
+        if let e = drag, SeekBar.takes(e) || SeekBar.hasKnob(e) { return false }
+        let found = p == nil ? nil : hits.flatMap { first(in: $0) { $0.kind == .slider && $0.style.onScrub != nil && !$0.style.disabled } }
+        let left = scrubHover.flatMap { $0.element === found?.element ? nil : $0.element }
+        if let left {
             scrubHover = nil
-            scrub(old.element, "hover", nil)
+            scrub(left, "hover", nil)
         }
-        guard let (e, local) = found else { return }
+        guard let (e, local) = found else { return left != nil }
         let value = scrubValue(e, at: local, trackFraction: fraction(e, at: local))
-        guard scrubHover?.value != value else { return }
+        guard scrubHover?.value != value else { return left != nil }
         scrubHover = (e, value)
         scrub(e, "hover", value)
+        return true
     }
 
     func holdDelay(_ p: CGPoint) -> Double? {
@@ -1831,7 +1848,8 @@ final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
             return container != nil && input != nil
         }
         let needsTop = runtime.hasSwallowsScroll || runtime.hasBlocksPaging
-        _ = hit(runtime.root, p) { e, local in
+        var hits = hits(at: p)
+        _ = hits.first { e, local in
             if needsTop, topHit == nil { topHit = (e, local) }
             if input == nil, Field.takes(e) { inputIsCovered = container != nil || actionHit.map { !isBusy($0.element) } == true }
             if actionHit == nil, e.style.onScroll != nil && !e.style.disabled { actionHit = (e, local) }
@@ -1877,7 +1895,8 @@ final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
         if let row, offset != painter.swipes.offset(row) {
             container = nil
             input = nil
-            _ = hit(runtime.root, p, collectTargets)
+            hits = self.hits(at: p)
+            _ = hits.first(where: collectTargets)
         }
         let blocksPaging = topHit.map { Self.chain($0.element).contains { $0.style.blocksPaging } } ?? false
         var targets: [ScrollTarget] = []
@@ -1903,7 +1922,7 @@ final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
             node = e.parent
         }
         let continues = elements.contains { id, e in pageSwipes[ObjectIdentifier(e)] != nil || scrollRouter.ownerID == id && scrollRouter.isLocked(at: clock.now) }
-        let titles = !continues && (abs(dx) > abs(dy) || precise) ? hit(p, painter.scrollsTitles)?.element : nil
+        let titles = !continues && (abs(dx) > abs(dy) || precise) ? (under == nil ? first(in: hits, painter.scrollsTitles) : hit(p, painter.scrollsTitles))?.element : nil
         var (dx, dy) = (dx, dy), turnsTitles = false
         if precise, Self.reportsLift, !isHeldBack, let titles {
             guard let move = titleWheel.move(titles, dx: dx, dy: dy, at: p, time: clock.now, timeout: scrollRouter.gestureTimeout) else {
@@ -1978,9 +1997,9 @@ final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
 
     func indicator(_ e: Element) -> Double { painter.indicator(e) }
 
-    private func showBar(at p: CGPoint?) -> Bool {
+    private func showBar(at p: CGPoint?, in hits: PointerHits?) -> Bool {
         if painter.bar.isPressed { return true }
-        let found = p.flatMap { painter.bar.target(at: $0, in: self) }?.track.element
+        let found = p.flatMap { painter.bar.target(at: $0, in: self, hits: hits) }?.track.element
         if let old = painter.bar.show(found) { painter.scrolled = (old, clock.now) }
         return found != nil
     }
