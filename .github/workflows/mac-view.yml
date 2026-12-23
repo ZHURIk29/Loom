@@ -36,6 +36,6 @@ jobs:
           mkdir -p $V/Sources/InstantPageRendering $V/Tests/InstantPageRenderingTests; cp mine/view/Package.swift $V/
           cp $R/Sources/InstantPageRendering/DocumentPreviewRenderer.swift $V/Sources/InstantPageRendering/
           cp $R/Tests/InstantPageRenderingTests/DocumentPreviewTests.swift $V/Tests/InstantPageRenderingTests/
-          printf 'import PlatformMac\n' > $V/Tests/InstantPageRenderingTests/Mac.swift
+          printf 'import AppKit\nimport Colors\nextension PlatformColor { var nsColor: NSColor { NSColor(cgColor: cgColor) ?? .clear } }\n' > $V/Tests/InstantPageRenderingTests/Mac.swift
           swift test --package-path $V > out.log 2>&1; c=$?
           grep -E "error:|Fatal|Executed|Test Case.*(passed|failed)" out.log | sort -u | cut -c1-300 | head -60; tail -5 out.log | cut -c1-400; exit $c
