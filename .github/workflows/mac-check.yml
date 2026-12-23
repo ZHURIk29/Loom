@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {tree: change, sha: 610aae4d0e2fa70c7feb00b57149024020b7e831}
+          - {tree: change, sha: 4298292c994dd28f6579b4bf23924785ef13fa4e}
     steps:
       - uses: actions/checkout@v4
       - name: Sources
@@ -26,7 +26,7 @@ jobs:
       - name: Build
         shell: bash
         run: |
-          cd t; set -o pipefail; swift build --build-tests > build.txt 2>&1; r=$?; grep -E 'error|Build' build.txt | tail -60; exit $r
+          cd t; set -o pipefail; swift build -j 3 --build-tests > build.txt 2>&1; r=$?; grep -E 'error|Build' build.txt | tail -60; exit $r
       - name: Tests
         if: always()
         shell: bash
