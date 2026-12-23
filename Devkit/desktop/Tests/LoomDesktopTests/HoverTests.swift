@@ -1,5 +1,6 @@
 @testable import LoomDesktop
 import LoomCompiler
+import LoomCore
 import XCTest
 
 final class HoverTests: XCTestCase {
@@ -308,5 +309,86 @@ final class HoverTests: XCTestCase {
         XCTAssertTrue(window.scroll(point, dx: 0, dy: -10, precise: true))
         window.exit()
         XCTAssertEqual(events, ["child true 15 30", "child false 15 30"])
+    }
+
+    private func find(_ id: String, _ screen: Screen) throws -> Element {
+        func find(_ e: Element) -> Element? { e.style.id == id ? e : e.children.lazy.compactMap(find).first }
+        return try XCTUnwrap(find(screen.runtime.root), id)
+    }
+
+    private func highlighted(_ ids: [String], at p: CGPoint, _ screen: Screen) throws -> [String] {
+        screen.move(p, held: false)
+        screen.frame(size, scale: 1, time: 0)
+        return try ids.filter { try screen.painter.shown(find($0, screen)).look.fill.ink == Ink(rgb: 0x0000ff) }
+    }
+
+    private func inks(_ id: String, _ screen: Screen) throws -> [Ink] {
+        let e = try find(id, screen), type = screen.painter.type
+        let content = screen.painter.look(e).text(e, type, width: e.frame.width, ink: screen.painter.state(e).tint).content
+        return content.tint.map { [$0] } ?? content.spans.map(\.ink)
+    }
+
+    func testOnlyTheFrontmostViewWithAHoverColorIsHighlighted() throws {
+        let screen = try open("""
+        ZStack(alignment: .topLeading) {
+            HStack(spacing: 0) {
+                Rect().frame(width: 50, height: 40)
+                ZStack { Rect().frame(width: 10, height: 10) }.frame(width: 50, height: 40).hoverColor("#0000ff").onTap {}.id("button")
+                ZStack { Rect().frame(width: 10, height: 10) }.frame(width: 50, height: 40).hoverColor("#0000ff").disabled(true).id("off")
+            }.frame(width: 200, height: 40).hoverColor("#0000ff").onTap {}.id("row")
+            Rect().frame(width: 20, height: 20).id("badge")
+        }.fillWidth().fillHeight()
+        """)
+        let ids = ["row", "button", "off"]
+        XCTAssertEqual(try highlighted(ids, at: CGPoint(x: 75, y: 20), screen), ["button"])
+        XCTAssertEqual(try highlighted(ids, at: CGPoint(x: 40, y: 30), screen), ["row"])
+        XCTAssertEqual(try highlighted(ids, at: CGPoint(x: 10, y: 10), screen), ["row"])
+        XCTAssertEqual(try highlighted(ids, at: CGPoint(x: 125, y: 20), screen), ["row"])
+        XCTAssertEqual(try highlighted(ids, at: CGPoint(x: 10, y: 100), screen), [])
+    }
+
+    func testTextTakesTheStateTintOfItsButton() throws {
+        let screen = try open("""
+        VStack(spacing: 0) {
+            ZStack { Text("Save").foreground("#111111").hoverTint("#00ff00").pressTint("#ff0000").id("text") }.frame(width: 200, height: 40).onTap {}
+            ZStack { Text("Save").foreground("#111111").hoverTint("#00ff00").pressTint("#ff0000").id("off") }.frame(width: 200, height: 40).onTap {}.disabled(true)
+            ZStack { Text(spans: [["text": "a"], ["text": "b", "color": "#0000ff"]]).foreground("#111111").hoverTint("#00ff00").id("spans") }.frame(width: 200, height: 40).onTap {}
+        }
+        """)
+        let rest = Ink(rgb: 0x111111), hover = Ink(rgb: 0x00ff00), blue = Ink(rgb: 0x0000ff)
+        let p = CGPoint(x: 10, y: 10)
+        XCTAssertEqual(try inks("text", screen), [rest])
+        screen.move(p, held: false)
+        XCTAssertEqual(try inks("text", screen), [hover])
+        XCTAssertEqual(try inks("spans", screen), [rest, blue])
+        screen.down(p, button: 0, clicks: 1, modifiers: 0)
+        XCTAssertEqual(try inks("text", screen), [Ink(rgb: 0xff0000)])
+        screen.up(p, button: 0, clicks: 1, modifiers: 0)
+        XCTAssertEqual(try inks("text", screen), [hover])
+        screen.move(CGPoint(x: 10, y: 50), held: false)
+        XCTAssertEqual(try inks("off", screen), [rest])
+        screen.move(CGPoint(x: 10, y: 90), held: false)
+        XCTAssertEqual(try inks("spans", screen), [hover, blue])
+        screen.exit()
+        XCTAssertEqual(try inks("text", screen), [rest])
+        XCTAssertEqual(try inks("spans", screen), [rest, blue])
+    }
+
+    func testStateContentFollowsTheNearestButtonThatHasIt() throws {
+        let screen = try open("""
+        ZStack(alignment: .topLeading) {
+            Image("row").hoverImage("rowHover").hoverTint("#00ff00").tint("#ff0000").frame(width: 20, height: 20).id("row")
+            ZStack { Rect().frame(width: 10, height: 10) }.frame(width: 40, height: 40).offset(x: 40, y: 0).onTap {}
+            ZStack { Image("inner").hoverImage("innerHover").frame(width: 20, height: 20).id("inner") }.frame(width: 40, height: 40).offset(x: 80, y: 0).onTap {}
+        }.frame(width: 200, height: 40).onTap {}
+        """)
+        func names(_ x: CGFloat) throws -> [String] {
+            screen.move(CGPoint(x: x, y: 20), held: false)
+            return try ["row", "inner"].map { screen.painter.face(try find($0, screen), $0).name }
+        }
+        XCTAssertEqual(try names(180), ["rowHover", "inner"])
+        XCTAssertEqual(try screen.painter.face(find("row", screen), "row").tint, Ink(rgb: 0xff0000))
+        XCTAssertEqual(try names(60), ["rowHover", "inner"])
+        XCTAssertEqual(try names(100), ["row", "innerHover"])
     }
 }

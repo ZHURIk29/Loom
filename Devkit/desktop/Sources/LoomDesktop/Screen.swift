@@ -557,13 +557,16 @@ final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
         var tooltipHit: (element: Element, local: CGPoint)?
         var topHit: (element: Element, local: CGPoint)?
         var hoverHit: (element: Element, local: CGPoint)?
+        var fill: Element?, target: Element?
         let showsTooltip = painter.pressed == nil && gesture?.active != true && painter.reorder?.isLifted != true
         if let p {
             _ = hit(runtime.root, p) { e, local in
                 if showsTooltip, tooltipHit == nil, !e.style.tooltip.isEmpty { tooltipHit = (e, local) }
                 if topHit == nil, !e.kind.isTransparent { topHit = (e, local) }
                 if runtime.hoverHandlers, hoverHit == nil, e.style.onHover != nil && !e.style.disabled { hoverHit = (e, local) }
-                return topHit != nil && (!showsTooltip || tooltipHit != nil) && (!runtime.hoverHandlers || hoverHit != nil)
+                if fill == nil, e.style.hoverColor != nil, !e.style.disabled { fill = e }
+                if target == nil, Painter.changesContent(e) { target = e }
+                return fill != nil && target != nil && topHit != nil && (!showsTooltip || tooltipHit != nil) && (!runtime.hoverHandlers || hoverHit != nil)
             }
         }
         let top = topHit.flatMap { !isBusy($0.element) ? $0 : nil }
@@ -571,6 +574,8 @@ final class Screen: LoomRuntimeDelegate, LoomFrameDriver {
         hoverScrub(p)
         tooltips.aim(at: tooltipHit.flatMap { !isBusy($0.element) ? $0.element : nil }, p)
         painter.hovered = top?.element
+        painter.hoverFill = fill.flatMap { !isBusy($0) ? $0 : nil }
+        painter.hoverTarget = target.flatMap { !isBusy($0) ? $0 : nil }
         if let top, [.chart, .pieChart].contains(top.element.kind) { painter.chartPointer = top.local }
         let found = hoverHit.flatMap { !isBusy($0.element) ? $0 : nil }
         func arguments(_ on: Bool, _ e: Element, _ at: CGPoint?) -> [Value] {

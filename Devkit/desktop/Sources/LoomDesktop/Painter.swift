@@ -24,6 +24,8 @@ final class Painter {
     private(set) var screen = CGSize.zero
     var wallpapers: [ObjectIdentifier: WallpaperMotion] = [:]
     var hovered: Element?
+    weak var hoverFill: Element?
+    weak var hoverTarget: Element?
     var focusRing: (() -> KeyboardFocus.Ring?)?
     var pressed: Element?
     var scrub: (element: Element, fraction: Double)?
@@ -450,7 +452,7 @@ final class Painter {
     private func fill(_ e: Element) -> Tone {
         let s = e.style
         if s.pathData.isEmpty, pressLook === e, let press = s.pressColor { return Tone(color: press, ink: palette.ink(press, "highlight"), state: true) }
-        if s.pathData.isEmpty, let hovered, let hover = s.hoverColor, !s.disabled, below(e, hovered), let ink = palette.ink(hover) { return Tone(color: hover, ink: ink, state: true) }
+        if s.pathData.isEmpty, hoverFill === e, let hover = s.hoverColor, !s.disabled, let ink = palette.ink(hover) { return Tone(color: hover, ink: ink, state: true) }
         switch e.kind {
         case .circle, .rect: return Tone(color: s.background ?? s.foreground, ink: palette.ink(s.background ?? s.foreground))
         case .textField: return Tone(color: s.background, ink: nativeControls.contains(.textField) ? palette.ink(s.background) : palette.ink(s.background, "surface"))
@@ -734,7 +736,7 @@ final class Painter {
     }
 
     private func text(_ e: Element, _ look: Look, _ c: Canvas, _ inner: CGRect) {
-        let s = e.style, text = look.text(e, type, width: inner.width), content = text.content, block = text.block
+        let s = e.style, text = look.text(e, type, width: inner.width, ink: state(e).tint), content = text.content, block = text.block
         let dy = max(0, Double((inner.height - block.size.height) / 2).rounded())
         let y = Double(inner.minY) + dy, x = Double(inner.minX)
         if let selection, selection.element === e {
@@ -816,16 +818,8 @@ final class Painter {
 
     func face(_ e: Element, _ name: String) -> ShownContent.Face {
         let s = e.style
-        var name = name, tint = palette.ink(s.tint)
-        if s.hasStateContent {
-            if pressLook != nil, below(pressLook, e) {
-                if !s.pressImage.isEmpty { name = s.pressImage }
-                tint = palette.ink(s.pressTint) ?? tint
-            } else if let target = target(e), let hovered, below(target, hovered) {
-                if !s.hoverImage.isEmpty { name = s.hoverImage }
-                tint = palette.ink(s.hoverTint) ?? tint
-            }
-        }
+        let state = state(e)
+        var name = state.image ?? name, tint = state.tint ?? palette.ink(s.tint)
         if case let .record(symbol) = s.symbol, Images.isSymbol(name), images.art(name) == nil {
             name = symbol["fallback"]?.asString ?? ""
             tint = tint ?? palette.ink(e.effectiveForeground, "accent")
@@ -875,15 +869,6 @@ final class Painter {
             if loom_image_duration(id) > 0, loom_image_frame_count(id) > 1 { again(1.0 / 60) }
         case nil: placeholder(name, c, rect, radii)
         }
-    }
-
-    private func target(_ e: Element) -> Element? {
-        var p: Element? = e
-        while let x = p {
-            if x.kind == .button || x.style.onTap != nil { return x }
-            p = x.parent
-        }
-        return nil
     }
 
     private static func placed(_ size: CGSize, in rect: CGRect, mode: String) -> CGRect {
