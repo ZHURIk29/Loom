@@ -13,15 +13,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {tree: base, sha: 317d73534a030f9deb0f9f7b70871f599160a38e}
-          - {tree: change, sha: 0d2c14eada2a9cb7f3daaad07880e3e1c7d656dd}
+          - {tree: change, sha: e992a230d4ce12ded3ff5bd97e972c4c249ed87c}
     steps:
       - uses: actions/checkout@v4
       - name: Sources
         shell: bash
         run: |
           git clone -q --no-checkout https://github.com/ZHURIk29/Loom.git t; cd t
-          git cat-file -e ${{ matrix.sha }} 2>/dev/null || git fetch -q https://github.com/TelegramMessenger/Loom.git main
+          git cat-file -e ${{ matrix.sha }} 2>/dev/null || git fetch -q https://github.com/ZHURIk29/Loom.git ${{ matrix.sha }}
           git checkout -q ${{ matrix.sha }}
           if [ ${{ matrix.tree }} = change ]; then cp ../OldRulesCompare.swift.txt Tests/Loom2DPortableTests/OldRulesCompare.swift; fi
       - name: Build
