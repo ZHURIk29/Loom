@@ -29,16 +29,16 @@ jobs:
       - name: DocumentXPC
         shell: bash
         run: |
-          cd t; swift test --package-path packages/DocumentXPC > ../doc.log 2>&1; c=$?
+          set +eo pipefail; cd t; swift test --package-path packages/DocumentXPC > ../doc.log 2>&1; c=$?
           grep -E 'error:|Fatal|Executed' ../doc.log | sort -u | cut -c1-300 | head -60
           grep -oE "Test Case '-\[[^]]+\]' (passed|failed)" ../doc.log | sort | sed 's/^/T /'; tail -5 ../doc.log; exit $c
       - name: InstantPageRendering
         if: always()
         shell: bash
         run: |
-          cd t; swift build --package-path packages/InstantPageRendering > ../page.log 2>&1; c=$?; grep -E 'error' ../page.log | sort -u | cut -c1-300 | head -30; tail -5 ../page.log; exit $c
+          set +eo pipefail; cd t; swift build --package-path packages/InstantPageRendering > ../page.log 2>&1; c=$?; grep -E 'error' ../page.log | sort -u | cut -c1-300 | head -30; tail -5 ../page.log; exit $c
       - name: InputTextView
         if: always()
         shell: bash
         run: |
-          cd t; swift build --build-tests --package-path packages/InputTextView > ../input.log 2>&1; c=$?; grep -E 'error' ../input.log | sort -u | cut -c1-300 | head -30; tail -5 ../input.log; exit $c
+          set +eo pipefail; cd t; swift build --build-tests --package-path packages/InputTextView > ../input.log 2>&1; c=$?; grep -E 'error' ../input.log | sort -u | cut -c1-300 | head -30; tail -5 ../input.log; exit $c
