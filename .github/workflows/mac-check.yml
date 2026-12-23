@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {tree: change, sha: e992a230d4ce12ded3ff5bd97e972c4c249ed87c}
+          - {tree: change, sha: 694d0f86548e1cd79c3f135876f6ffe510b1070f}
     steps:
       - uses: actions/checkout@v4
       - name: Sources
