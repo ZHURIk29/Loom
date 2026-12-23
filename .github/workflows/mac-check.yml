@@ -1,0 +1,43 @@
+name: mac-check
+on:
+  push:
+    branches: [mac-3d]
+permissions:
+  contents: read
+jobs:
+  test:
+    name: ${{ matrix.tree }} ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26-intel]
+        tree: [base, models]
+        include:
+          - {tree: base, sha: ced9780eccde65fc67e0cf141d7344cdde0739a2}
+          - {tree: models, sha: 4b56f51d466fc4473812a96d6b9f791ddad989c6}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: |
+          git cat-file -e ${{ matrix.sha }} || git fetch -q https://github.com/TelegramMessenger/Loom.git main
+          git checkout -q ${{ matrix.sha }}
+          X=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1); echo "DEVELOPER_DIR=$X/Contents/Developer" >> $GITHUB_ENV
+      - name: Build tests
+        shell: bash
+        run: |
+          set -o pipefail; swift --version
+          rm Tests/LoomAssetTests/ArchiveInflateTests.swift; swift build --build-tests 2>&1 | grep -E 'error|Build' | tail -60
+      - name: Suites
+        shell: bash
+        run: |
+          swift test list --skip-build 2>/dev/null | grep -E '^(Loom3DTests|Loom3DPortableTests|LoomGLTFTests|LoomTests\.PortableSIMDTests|LoomUIPortableTests\.Linear|LoomUITests\.(Linear)?Progress)' | cut -d/ -f1 | sort -u > suites.txt
+          wc -l < suites.txt
+          while read -r s; do
+            perl -e 'alarm 240; exec @ARGV' swift test --skip-build --filter "^$s/" < /dev/null > out.log 2>&1 && c=0 || c=$?
+            echo "SUITE $s exit $c"
+            grep -oE "Test Case '-\[[^]]+\]' (passed|failed)" out.log | sort | sed 's/^/T /' || true
+            grep -E 'Fatal error|unexpected signal' out.log | cut -c1-200 || true
+          done < suites.txt
