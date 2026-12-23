@@ -406,8 +406,11 @@ final class PhysicsSimulationTests: XCTestCase {
         host.run(1)
         XCTAssertGreaterThan(try host.place("soft").x, 260)
         XCTAssertTrue(host.physics.pointerUp(at: CGPoint(x: 300, y: 150)))
-        host.run(10)
-        XCTAssertTrue(host.frames.isEmpty)
+        host.run(1)
+        let left = try host.place("soft").x
+        XCTAssertFalse(host.physics.pointerDragged(to: CGPoint(x: 50, y: 50)))
+        host.run(1)
+        XCTAssertEqual(try host.place("soft").x, left, accuracy: 1)
     }
 
     func testAnUntrustedDocumentGetsFewerParticles() throws {
