@@ -71,11 +71,12 @@ final class Bench: SceneStage {
     func tick() -> Double {
         index += 1
         ticked = true
-        if index == 0 { (usage, began) = (Usage(), .now) }
+        if index == 0 { (usage, began) = (Usage(), .now); Self.tell("enable") }
+        if index == frames { Self.tell("disable") }
         if index == frames + Self.settle { report = measured() }
         if let report {
             footprints.append(ProcessMemory.megabytes)
-            if footprints.count > SettledMemory.frames { finish(report) }
+            if footprints.count > (ProcessInfo.processInfo.environment["PERF_CTL"] == nil ? SettledMemory.frames : 0) { finish(report) }
         }
         let start = ContinuousClock.now
         #if os(Linux)
@@ -86,6 +87,12 @@ final class Bench: SceneStage {
             spent.append((.now - start) / .milliseconds(1))
         }
         return time
+    }
+
+    private static func tell(_ word: String) {
+        guard let path = ProcessInfo.processInfo.environment["PERF_CTL"], let file = FileHandle(forWritingAtPath: path) else { return }
+        file.write(Data((word + "\n").utf8))
+        Thread.sleep(forTimeInterval: 0.05)
     }
 
     private func measured() -> Report {
