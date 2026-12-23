@@ -10,7 +10,7 @@ final class CompareTests: XCTestCase {
     func same(_ a: CGColorSpace?, _ b: CGColorSpace?) -> Bool { a == nil && b == nil || a != nil && b != nil && CFEqual(a, b) }
 
     func testSpaces() {
-        var spaces: [CGColorSpace?] = [nil, CGColorSpaceCreateDeviceRGB(), CGColorSpaceCreateDeviceGray(), CGColorSpaceCreateDeviceCMYK(), CGColorSpaceCreatePattern(nil)]
+        var spaces: [CGColorSpace?] = [nil, CGColorSpaceCreateDeviceRGB(), CGColorSpaceCreateDeviceGray(), CGColorSpaceCreateDeviceCMYK(), CGColorSpace(patternBaseSpace: nil)]
         let names: [CFString] = [CGColorSpace.sRGB, CGColorSpace.displayP3, CGColorSpace.adobeRGB1998, CGColorSpace.genericRGBLinear, CGColorSpace.genericCMYK, CGColorSpace.genericGrayGamma2_2, CGColorSpace.extendedSRGB, CGColorSpace.extendedLinearSRGB, CGColorSpace.linearSRGB, CGColorSpace.dcip3, CGColorSpace.itur_709, CGColorSpace.itur_2020, CGColorSpace.rommrgb, CGColorSpace.acescgLinear, CGColorSpace.genericXYZ, CGColorSpace.genericLab, CGColorSpace.displayP3_HLG, CGColorSpace.extendedLinearDisplayP3, CGColorSpace.itur_2100_PQ, CGColorSpace.itur_2100_HLG]
         for n in names { spaces.append(CGColorSpace(name: n)) }
         for _ in 0 ..< 400 {
