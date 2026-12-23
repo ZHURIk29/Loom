@@ -1,0 +1,50 @@
+name: hover-check
+on:
+  push:
+    branches: [check-desktop-hover]
+permissions:
+  contents: read
+jobs:
+  desktop:
+    name: ${{ matrix.tree }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {tree: base, sha: b78240426a4db4947248e5e3a30c0f77295f41ff}
+          - {tree: change, sha: 7f25c17f46eb2d2dbe7db147e6005c34c35daaec}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.sha }}
+          repository: ZHURIk29/Loom
+          fetch-depth: 1
+      - uses: ./.github/actions/setup-ffmpeg
+      - name: Dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libasound2-dev libfontconfig-dev libwayland-dev libx11-xcb-dev libxcb-randr0-dev libxcb-xfixes0-dev libxkbcommon-dev libxkbcommon-x11-dev mesa-vulkan-drivers pkg-config
+          curl --fail --silent --show-error --location --compressed https://www.swift.org/keys/all-keys.asc | gpg --batch --import -
+      - uses: swift-actions/setup-swift@v3
+        with:
+          swift-version: '6.2.3'
+      - name: Library
+        working-directory: Devkit/gpui
+        run: |
+          cargo rustc --release --locked --lib --crate-type cdylib --features capture --message-format=json-render-diagnostics -- -C link-arg=-Wl,-soname,libloom_gpui.so | python3 ../desktop/package-library.py libloom_gpui.so > "$RUNNER_TEMP/lib.txt"
+          echo "LOOM_HOST_LIBRARY=$(cat "$RUNNER_TEMP/lib.txt")" >> "$GITHUB_ENV"
+      - name: Tests
+        working-directory: Devkit/desktop
+        run: |
+          set +e
+          export LD_LIBRARY_PATH="$LOOM_HOST_LIBRARY"
+          swift build --build-tests > "$RUNNER_TEMP/build.txt" 2>&1; r=$?
+          grep -E 'error:' "$RUNNER_TEMP/build.txt" | sort -u | head -40; echo "build exit $r"; [ $r = 0 ] || exit $r
+          swift test --skip-build --filter LoomDesktopTests > "$RUNNER_TEMP/log.txt" 2>&1; r=$?
+          grep -E 'error:|Executed' "$RUNNER_TEMP/log.txt" | cut -c1-400 | tail -80; echo "test exit $r"
+          grep -oE "Test Case '[^']+' (passed|failed|skipped)" "$RUNNER_TEMP/log.txt" | sort -u | grep -vE ' passed' | sed 's/^/T /'
+          grep -c "' passed" "$RUNNER_TEMP/log.txt"
+          grep "HoverTests" "$RUNNER_TEMP/log.txt" | grep -E 'passed|failed' | cut -c1-200
+          exit $r
