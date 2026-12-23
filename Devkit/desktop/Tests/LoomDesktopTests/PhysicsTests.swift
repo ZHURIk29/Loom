@@ -212,7 +212,10 @@ final class PhysicsTests: XCTestCase {
         XCTAssertNil(screen.hit(start) { $0 === it })
         XCTAssertEqual(screen.physicsSimulation?.stats.running, false)
         screen.down(end, button: 0, clicks: 1, modifiers: 0)
-        screen.move(CGPoint(x: end.x + 120, y: end.y - 60), held: true)
+        for i in 1...20 {
+            screen.move(CGPoint(x: end.x + Double(i) * 6, y: end.y - Double(i) * 3), held: true)
+            run(screen, 1.0 / 60)
+        }
         run(screen, 1)
         XCTAssertGreaterThan(try center(screen, "it").x, end.x + 60)
         screen.up(CGPoint(x: end.x + 120, y: end.y - 60), button: 0, clicks: 1, modifiers: 0)

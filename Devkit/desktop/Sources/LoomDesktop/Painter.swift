@@ -612,6 +612,11 @@ final class Painter {
             return
         }
         if look.holdsBody, let mask = bodyMask(e, bounds) {
+            guard loom_glass_supported() else {
+                if look.draws { content(e, look, c, bounds, look.padding, radii, visible, shown, blurred: false) }
+                if e.hasChildren { drawChildren(e, look, c, bounds, radii, visible) }
+                return
+            }
             return masked(e, mask, c, bounds, visible) { paint(e, look, shown, c, bounds, radii, resting: resting, visible) }
         }
         let hasMask = usesMask && look.hasMask
