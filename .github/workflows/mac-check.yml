@@ -6,11 +6,12 @@ permissions:
   contents: read
 jobs:
   mac:
-    runs-on: macos-26
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
+        os: [macos-26, macos-26-intel]
         tree: [base, change]
     steps:
       - uses: actions/checkout@v4
