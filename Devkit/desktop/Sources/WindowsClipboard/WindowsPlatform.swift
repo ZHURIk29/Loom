@@ -36,6 +36,14 @@ public final class WindowsPlatform: PlatformServicing {
     public var glass: PlatformGlassFactory { base.glass }
     public var mapSnapshots: PlatformMapSnapshots { base.mapSnapshots }
     public let capturePermissions: PlatformCapturePermissions
+    #if os(Windows)
+    private let devices = WindowsCaptureDevices()
+    public var captureDevices: PlatformCaptureDevices { devices }
+
+    public func makeCameraSession(uniqueID: String) -> PlatformCameraSession? {
+        devices.makeCameraSession(uniqueID: uniqueID, permissions: capturePermissions, host: HostCapture())
+    }
+    #endif
     public let location: PlatformLocation
     public var userVerification: PlatformUserVerification { base.userVerification }
     public var fonts: PlatformFonts { base.fonts }
@@ -62,7 +70,8 @@ public final class WindowsPlatform: PlatformServicing {
         pasteboard = WindowsPasteboard(Clipboard(owner))
         #if os(Windows)
         workspace = WindowsWorkspace(shell: HostShell(), events: WindowsSessionEvents(bus: HostSessionEvents(), deliver: Self.onMain),
-                                     base: base.workspace, processShell: HostProcessShell(), deliver: Self.onMain)
+                                     base: base.workspace, fileIcons: HostFileIcons(), processShell: HostProcessShell(),
+                                     thumbnails: WindowsFileThumbnails(shell: HostFileThumbnails()), deliver: Self.onMain)
         screens = WindowsScreens()
         captureProtection = WindowsCaptureProtection(build: ProcessInfo.processInfo.operatingSystemVersion.patchVersion) { loom_shield_window(UInt64($0), $1) }
         filePanels = WindowsFilePanels(driver: HostFileDialogs(), deliver: Self.onMain)

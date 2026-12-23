@@ -3,6 +3,8 @@ mod access;
 mod activation;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 mod audio;
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+mod camera;
 #[cfg(target_os = "windows")]
 mod appearance;
 #[cfg(target_os = "windows")]
@@ -45,6 +47,8 @@ mod parent;
 mod passes;
 #[cfg(target_os = "linux")]
 mod pasteboard;
+#[cfg(target_os = "windows")]
+mod pictures;
 mod pinch;
 mod pointer;
 #[cfg(target_os = "linux")]

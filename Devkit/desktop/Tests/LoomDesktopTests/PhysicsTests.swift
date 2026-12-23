@@ -193,7 +193,7 @@ final class PhysicsTests: XCTestCase {
     }
 
     func testOnlyASoftBodyShowsItsContent() throws {
-        let content = "Text(\"content\").foreground(\"#ffffff\")"
+        let content = "Rect().fill(\"#ffffff\").frame(width: 30, height: 30)"
         XCTAssertNotEqual(try shot(box(".body(.soft)", content)), try shot(box(".body(.soft)")))
         for kind in ["cloth", "fluid"] { XCTAssertEqual(try shot(box(".body(.\(kind), pinned: true)", content)), try shot(box(".body(.\(kind), pinned: true)")), kind) }
     }

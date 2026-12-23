@@ -301,6 +301,17 @@ void loom_host_wake(double seconds);
 void loom_host_pace(double seconds);
 void loom_host_shield(bool wanted);
 #if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
+typedef struct { uint32_t width, height, rotation; bool bt601, full; int64_t time; } LoomCameraFrame;
+#ifdef _WIN32
+void loom_camera_start(uint32_t id, const char *_Nonnull link, bool (*_Nonnull active)(uint32_t), void (*_Nonnull frame)(uint32_t, LoomCameraFrame), void (*_Nonnull finish)(uint32_t, uint32_t));
+#else
+bool loom_camera_pipewire(void);
+uint32_t loom_camera_run(uint32_t id, uint32_t node, bool direct, bool (*_Nonnull active)(uint32_t), void (*_Nonnull frame)(uint32_t, LoomCameraFrame));
+#endif
+bool loom_camera_read(LoomMaskBuffer pixels);
+static inline bool loom_camera_copy(uint8_t *_Nonnull data, size_t length) {
+    return length > 0 && loom_camera_read((LoomMaskBuffer){data, length});
+}
 typedef struct { const float *_Nonnull data; size_t length; } LoomAudioSamples;
 bool loom_audio_start(void (*_Nonnull fill)(uint32_t frames), void (*_Nonnull lost)(void));
 void loom_audio_pause(void);
@@ -344,6 +355,8 @@ typedef struct {
     int64_t time;
 } LoomPlace;
 typedef struct { uint32_t accent; bool dark, animations, transparency, known; } LoomAppearance;
+typedef struct { uint64_t written, size; uint32_t attributes; bool known; } LoomFileState;
+typedef struct { uint32_t width, height; } LoomShellPicture;
 typedef struct {
     uint64_t handle;
     uint32_t process;
@@ -366,6 +379,14 @@ bool loom_workspace_open(const char *_Nonnull path);
 bool loom_workspace_visit(const char *_Nonnull link, const char *_Nonnull program);
 void loom_workspace_program(const char *_Nonnull scheme, void (*_Nonnull found)(const char *_Nonnull program));
 bool loom_workspace_recycle(uint32_t id, const char *_Nonnull paths, void (*_Nonnull event)(uint32_t id, uint32_t kind, const char *_Nonnull text));
+LoomFileState loom_file_state(const char *_Nonnull path);
+LoomShellPicture loom_file_icon_picture(int32_t index, uint32_t side);
+bool loom_thumbnail_start(uint32_t id, const char *_Nonnull path, int32_t side, int32_t flags, void (*_Nonnull reply)(uint32_t id, LoomShellPicture picture));
+void loom_thumbnail_cancel(uint32_t id);
+bool loom_picture_read(LoomClipboardBuffer bytes);
+static inline bool loom_copy_picture(uint8_t *_Nonnull data, size_t length) {
+    return loom_picture_read((LoomClipboardBuffer){data, length});
+}
 void loom_input_observe(void (*_Nonnull received)(void));
 int64_t loom_idle_last_input(void);
 uint64_t loom_idle_ticks(void);
