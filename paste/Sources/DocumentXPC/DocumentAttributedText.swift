@@ -27,7 +27,7 @@ final class DocumentOpaqueAttachment: NSTextAttachment {
 }
 
 extension DocumentAttributedText {
-    public func mapSpans<T>(_ transform: (DocumentTextSpan) -> T) -> [T]? {
+    public func mapSpans<T>(_ transform: (OldTextSpan) -> T) -> [T]? {
         guard isValid else { return nil }
         let source = text as NSString
         var result: [T] = []
@@ -35,20 +35,20 @@ extension DocumentAttributedText {
         var start = 0
         for run in runs {
             if start < run.location {
-                result.append(transform(DocumentTextSpan(source, NSRange(start..<run.location))))
+                result.append(transform(OldTextSpan(source, NSRange(start..<run.location))))
             }
             let range = NSRange(location: run.location, length: run.length)
-            result.append(transform(DocumentTextSpan(source, range, run)))
+            result.append(transform(OldTextSpan(source, range, run)))
             start = NSMaxRange(range)
         }
         if start < source.length {
-            result.append(transform(DocumentTextSpan(source, NSRange(start..<source.length))))
+            result.append(transform(OldTextSpan(source, NSRange(start..<source.length))))
         }
         return result
     }
 }
 
-public struct DocumentTextSpan {
+public struct OldTextSpan {
     public let text: String
     public let font: NSFont?
     public let foreground: CGColor?
