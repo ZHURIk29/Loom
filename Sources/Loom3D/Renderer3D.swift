@@ -43,7 +43,7 @@ final class GPUMesh {
     }
 }
 
-final class GPUSkinnedMesh {
+final class GPUSkinnedMesh: ModelUpload3D {
     let vertices: MTLBuffer
     let indices: MTLBuffer
     let indexCount: Int
@@ -79,6 +79,20 @@ final class ParticleHeightTexture3D {
         }
         return texture
     }
+}
+
+final class GPUModelTexture: ModelUpload3D {
+    let texture: MTLTexture
+
+    init(_ texture: MTLTexture) { self.texture = texture }
+}
+
+extension ModelSubmesh3D {
+    var gpu: GPUSkinnedMesh? { upload as? GPUSkinnedMesh }
+}
+
+extension ModelTexture3D {
+    var gpu: MTLTexture? { (upload as? GPUModelTexture)?.texture }
 }
 
 struct Instance3D {
@@ -601,7 +615,7 @@ final class Metal3D {
     func gpu(_ s: ModelSubmesh3D) -> GPUSkinnedMesh? {
         if let g = s.gpu { return g }
         guard let g = GPUSkinnedMesh(s, device: device) else { return nil }
-        s.gpu = g
+        s.upload = g
         return g
     }
 
@@ -617,7 +631,7 @@ final class Metal3D {
             guard let ptr = raw.baseAddress else { return }
             tex.replace(region: MTLRegionMake2D(0, 0, t.width, t.height), mipmapLevel: 0, withBytes: ptr, bytesPerRow: t.width * 4)
         }
-        t.gpu = tex
+        t.upload = GPUModelTexture(tex)
         return tex
     }
 
