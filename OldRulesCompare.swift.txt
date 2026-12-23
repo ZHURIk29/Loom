@@ -1,0 +1,262 @@
+import Foundation
+import LoomCore
+import LoomGame
+import LoomSIMD
+import XCTest
+@testable import Loom2D
+
+enum LoomPhysicsPlugin { static func float(_ v: Value?, _ f: Float, _ r: ClosedRange<Float>) -> Float { guard let d = v?.asDouble, d.isFinite else { return f }; return min(max(Float(d), r.lowerBound), r.upperBound) } }
+enum LoomGame2D {
+    struct Camera: Equatable {
+        var target = ""
+        var fixed: V2?
+        var zoom: Float = 1
+        var boundsRect: SIMD4<Float>?
+    }
+
+    struct Controller {
+        var body: Int32
+        var id: String
+        var tuning: LoomPlatformerTuning
+        var state: LoomPlatformerState
+        var input = LoomPlatformerInput()
+        var keys: Bool
+        var halfSize: V2
+        var gravityScale: Float
+        var jumpHeight: Float
+        var category: UInt32
+        var mask: UInt32
+    }
+
+    static let chunkTiles = 16
+    struct Game { var worldSize: CGSize?; var rig = LoomCameraRig(); func bits(_ v: Value?) -> UInt32? { nil } }
+}
+struct OldMap { var map: LoomTilemap; var scale: Float; var origin: CGPoint; var friction: Float = 0.6; var category: UInt32 = 1; var mask: UInt32 = .max; var triggers: [String] = []
+        var columns: Int { (map.width + LoomGame2D.chunkTiles - 1) / LoomGame2D.chunkTiles }
+        var rows: Int { (map.height + LoomGame2D.chunkTiles - 1) / LoomGame2D.chunkTiles } }
+struct Cfg { var scale: Float }; struct Sty { var id = "x" }; struct El { var style = Sty() }
+
+final class OldRulesCompare: XCTestCase {
+    func vec(_ v: Value?) -> V2? {
+        guard let l = v?.asList, l.count == 2, let x = l[0].asDouble, let y = l[1].asDouble, x.isFinite, y.isFinite else { return nil }
+        return V2(Float(max(-20_000, min(20_000, x))), Float(max(-20_000, min(20_000, y))))
+    }
+    func num() -> Value { switch Int.random(in: 0 ... 9) { case 0: return .null; case 1: return .double(.nan); case 2: return .double(1e30); case 3: return .string("q"); case 4: return .int(Int.random(in: -5 ... 90)); case 5: return .double(-.infinity); default: return .double(Double.random(in: -30 ... 600)) } }
+    func any() -> Value { Int.random(in: 0 ... 2) == 0 ? num() : .list((0 ..< [2, 2, 4, 4, 3].randomElement()!).map { _ in num() }) }
+    func rec(_ keys: [String]) -> LoomRecord { LoomRecord(pairs: keys.compactMap { Int.random(in: 0 ... 2) == 0 ? nil : ($0, any()) }) }
+    func oldCam(_ v: Value, _ g: LoomGame2D.Game) -> (LoomGame2D.Camera, LoomCameraRig) {
+        var rig = g.rig
+        var cam = LoomGame2D.Camera()
+        rig.smoothing = 0.15
+        rig.deadZone = .zero
+        rig.lookAhead = .zero
+        rig.lookAheadSmoothing = 0.3
+        rig.shakeAmplitude = SIMD3(10, 10, 0)
+        rig.shakeDecay = 1.6
+        var kind = v.asString ?? "follow"
+        if case let .record(cr) = v {
+            kind = cr["case"]?.asString ?? kind
+            cam.target = cr["_0"]?.asString ?? ""
+            rig.smoothing = LoomPhysicsPlugin.float(cr["smoothing"], 0.15, 0...5)
+            if let d = vec(cr["deadZone"]) { rig.deadZone = SIMD3(abs(d.x), abs(d.y), 0) }
+            if let d = vec(cr["lookAhead"]) { rig.lookAhead = SIMD3(d.x, d.y, 0) } else if let n = cr["lookAhead"]?.asDouble, n.isFinite { rig.lookAhead = SIMD3(Float(n), 0, 0) }
+            rig.lookAheadSmoothing = LoomPhysicsPlugin.float(cr["lookAheadSmoothing"], 0.3, 0...5)
+            cam.zoom = LoomPhysicsPlugin.float(cr["zoom"], 1, 0.1...8)
+            if let s = cr["shake"]?.asDouble, s.isFinite { rig.shakeAmplitude = SIMD3(repeating: Float(max(0, min(s, 400)))) * SIMD3(1, 1, 0) }
+            rig.shakeDecay = LoomPhysicsPlugin.float(cr["shakeDecay"], 1.6, 0.01...20)
+            if let b = cr["bounds"]?.asList, b.count == 4 {
+                let n = b.map { Float($0.asDouble ?? 0) }
+                if n.allSatisfy({ $0.isFinite }), n[2] > 0, n[3] > 0 { cam.boundsRect = SIMD4(n[0], n[1], n[2], n[3]) }
+            }
+            if kind == "fixed" { cam.fixed = vec(cr["at"]) ?? vec(cr["_0"]) ?? .zero }
+        }
+        if kind == "fixed" && cam.fixed == nil { cam.fixed = .zero }
+        if cam.boundsRect == nil, let w = g.worldSize { cam.boundsRect = SIMD4(0, 0, Float(w.width), Float(w.height)) }
+        if let b = cam.boundsRect {
+            rig.boundsMin = SIMD3(b.x, b.y, 0)
+            rig.boundsMax = SIMD3(b.x + b.z, b.y + b.w, 0)
+        } else {
+            rig.boundsMin = nil
+            rig.boundsMax = nil
+        }
+        return (cam, rig)
+    }
+    func testCamera() {
+        var bad = 0
+        for i in 0 ..< 200_000 {
+            var pairs = rec(["_0", "at", "smoothing", "deadZone", "lookAhead", "lookAheadSmoothing", "zoom", "shake", "shakeDecay", "bounds"]).pairsList
+            if Int.random(in: 0 ... 2) > 0 { pairs.append(("case", .string(["fixed", "follow"].randomElement()!))) }
+            let v: Value = i % 20 == 0 ? .string(["fixed", "follow", "z"].randomElement()!) : .record(LoomRecord(pairs: pairs))
+            var g = LoomGame2D.Game(); if Bool.random() { g.worldSize = CGSize(width: Double.random(in: 1 ... 5000), height: 700) }
+            g.rig.boundsMin = .zero
+            let a = oldCam(v, g); var rig = g.rig; let b = P2Camera(v, worldSize: g.worldSize, rig: &rig)
+            if a.0.target != b.target || a.0.fixed != b.fixed || a.0.zoom != b.zoom || a.0.boundsRect != b.boundsRect || a.1 != rig { bad += 1 }
+            let shown = CGPoint(x: Double.random(in: -900 ... 900), y: Double.random(in: -900 ... 900)), size = CGSize(width: Double.random(in: 0 ... 900), height: Double.random(in: 0 ... 900)), q = CGPoint(x: Double.random(in: -900 ... 900), y: 3.3), z = CGFloat(b.zoom)
+            let view = P2CameraView(center: shown, size: size, zoom: b.zoom)
+            let w = size.width / z, h = size.height / z
+            if view.visible != CGRect(x: shown.x - w / 2, y: shown.y - h / 2, width: w, height: h) || view.content(q) != CGPoint(x: shown.x + (q.x - size.width / 2) / z, y: shown.y + (q.y - size.height / 2) / z)
+                || view.offset != CGPoint(x: -z * (shown.x - size.width / 2), y: -z * (shown.y - size.height / 2)) || b.snapped(shown, scale: 2) != CGPoint(x: (shown.x * z * 2).rounded() / (z * 2), y: (shown.y * z * 2).rounded() / (z * 2)) { bad += 1 }
+            let p = V2(4.5, 77), c2 = V2(Float(shown.x), Float(shown.y)), half = V2(Float(size.width), Float(size.height)) / 2
+            if view.shown(p) != (p - c2) * b.zoom + half { bad += 1 }
+        }
+        print("COMPARE camera 200000 different", bad); XCTAssertEqual(bad, 0)
+    }
+    func oldCull(_ t: OldMap, _ visible: CGRect) -> SIMD4<Int32>? {
+        let n = LoomGame2D.chunkTiles
+        func visibleRect() -> CGRect { visible }
+        let pw = CGFloat(Float(n * t.map.tileWidth) * t.scale), ph = CGFloat(Float(n * t.map.tileHeight) * t.scale)
+        guard pw.isFinite, ph.isFinite, pw > 0, ph > 0 else { return nil }
+        let v = visibleRect().offsetBy(dx: -t.origin.x, dy: -t.origin.y).insetBy(dx: -pw * 0.5, dy: -ph * 0.5)
+        guard v.minX.isFinite, v.maxX.isFinite, v.minY.isFinite, v.maxY.isFinite else { return nil }
+        let x0 = Int32(min(CGFloat(t.columns), max(0, floor(v.minX / pw))))
+        let y0 = Int32(min(CGFloat(t.rows), max(0, floor(v.minY / ph))))
+        let x1 = Int32(max(-1, min(CGFloat(t.columns - 1), floor(v.maxX / pw))))
+        let y1 = Int32(max(-1, min(CGFloat(t.rows - 1), floor(v.maxY / ph))))
+        return SIMD4(x0, y0, x1, y1)
+    }
+    func oldBody(_ t0: OldMap, _ c: LoomTileColliders, _ world: P2World, _ s: Float) -> (Int32, [String]) {
+        var t = t0
+        func make() -> Int32 {
+        let tw = Float(t.map.tileWidth) * t.scale / s, th = Float(t.map.tileHeight) * t.scale / s
+        let base = V2(Float(t.origin.x), Float(t.origin.y)) / s
+        let strip = min(th * 0.25, 6 / s)
+            guard !c.solids.isEmpty || !c.oneWays.isEmpty || !c.polygons.isEmpty || !c.triggers.isEmpty else { return -1 }
+            let b = world.createBody(P2BodyDef(type: .static, position: base))
+            guard b >= 0 else { return -1 }
+            var sd = P2ShapeDef()
+            sd.friction = t.friction
+            sd.categoryBits = t.category
+            sd.maskBits = t.mask
+            for r in c.solids {
+                let hw = Float(r.width) * tw / 2, hh = Float(r.height) * th / 2
+                world.addShape(b, .box(halfWidth: hw, halfHeight: hh, center: V2(Float(r.x) * tw + hw, Float(r.y) * th + hh), angle: 0, radius: 0), sd)
+            }
+            var one = sd
+            one.oneWay = true
+            for r in c.oneWays {
+                let hw = Float(r.width) * tw / 2
+                world.addShape(b, .box(halfWidth: hw, halfHeight: strip / 2, center: V2(Float(r.x) * tw + hw, Float(r.y) * th + strip / 2), angle: 0, radius: 0), one)
+            }
+            for poly in c.polygons where poly.count >= 3 && poly.count <= 8 {
+                world.addShape(b, .polygon(poly.map { V2($0.x * tw, $0.y * th) }, radius: 0), sd)
+            }
+            var sensor = sd
+            sensor.sensor = true
+            for trig in c.triggers {
+                let r = trig.rect
+                var index = t.triggers.firstIndex(of: trig.name) ?? -1
+                if index < 0, t.triggers.count < 4096 {
+                    t.triggers.append(trig.name)
+                    index = t.triggers.count - 1
+                }
+                sensor.userData = Int32(index + 1)
+                let hw = Float(r.width) * tw / 2, hh = Float(r.height) * th / 2
+                world.addShape(b, .box(halfWidth: hw, halfHeight: hh, center: V2(Float(r.x) * tw + hw, Float(r.y) * th + hh), angle: 0, radius: 0), sensor)
+            }
+            return b
+        }
+        let b = make(); return (b, t.triggers)
+    }
+    func randomMap() -> OldMap {
+        let w = Int.random(in: 1 ... 60), h = Int.random(in: 1 ... 60)
+        let m = LoomTilemap(width: w, height: h, tileWidth: Int.random(in: 1 ... 40), tileHeight: Int.random(in: 1 ... 40), layers: [LoomTileLayer(name: "a", width: w, height: h, gids: Array(repeating: 0, count: w * h), collides: Bool.random())])
+        return OldMap(map: m, scale: [0, 0.01, 1, 2.5, 64, Float.random(in: 0.1 ... 4)].randomElement()!, origin: CGPoint(x: Double.random(in: -400 ... 400), y: Double.random(in: -400 ... 400)))
+    }
+    func testTiles() {
+        var bad = 0, hits = 0
+        for _ in 0 ..< 200_000 {
+            let t = randomMap(), l = P2TileLayout(t.map, origin: t.origin, scale: t.scale)
+            let v = CGRect(x: Double.random(in: -3000 ... 3000), y: Double.random(in: -3000 ... 3000), width: Double.random(in: 0 ... 2000), height: Double.random(in: 0 ... 2000))
+            if oldCull(t, v) != l.chunks(in: v) || t.columns != l.columns || t.rows != l.rows { bad += 1 }
+            let p = CGPoint(x: Double.random(in: -900 ... 900), y: Double.random(in: -900 ... 900))
+            let lx = (p.x - t.origin.x) / CGFloat(Float(t.map.tileWidth) * t.scale), ly = (p.y - t.origin.y) / CGFloat(Float(t.map.tileHeight) * t.scale)
+            let old = lx >= 0 && ly >= 0 && lx < CGFloat(t.map.width) && ly < CGFloat(t.map.height) ? [Int(lx), Int(ly)] : nil
+            if old != l.tile(at: p).map({ [$0.x, $0.y] }) { bad += 1 }; if old != nil { hits += 1 }
+            let cw = CGFloat(Float(t.map.tileWidth) * t.scale), ch = CGFloat(Float(t.map.tileHeight) * t.scale)
+            let x = ((p.x - t.origin.x) / cw).rounded(.down), y = ((p.y - t.origin.y) / ch).rounded(.down)
+            let cell = x.isFinite && y.isFinite && abs(x) < 1e6 && abs(y) < 1e6 ? SIMD2(Int32(x), Int32(y)) : nil
+            if cell != l.cell(at: p) { bad += 1 }
+            if let c = cell, l.center(of: c) != CGPoint(x: t.origin.x + (CGFloat(c.x) + 0.5) * cw, y: t.origin.y + (CGFloat(c.y) + 0.5) * ch) { bad += 1 }
+        }
+        print("COMPARE tiles 200000 hits", hits, "different", bad); XCTAssertEqual(bad, 0)
+    }
+    func testControllersOnTiles() {
+        var bad = 0, landed = 0, steps = 0
+        for _ in 0 ..< 600 {
+            var t = randomMap(); t.scale = Float.random(in: 0.5 ... 2); t.map = LoomTilemap(width: 40, height: 40, tileWidth: 16, tileHeight: 16, layers: [])
+            let s = Float.random(in: 20 ... 60)
+            func r() -> LoomTileRect { LoomTileRect(x: Int.random(in: 0 ... 30), y: Int.random(in: 2 ... 30), width: Int.random(in: 1 ... 9), height: Int.random(in: 1 ... 3)) }
+            let c = LoomTileColliders(solids: (0 ... 9).map { _ in r() } + [LoomTileRect(x: 0, y: 34, width: 40, height: 2)], oneWays: (0 ... 5).map { _ in r() }, polygons: [[SIMD2(5, 34), SIMD2(9, 30), SIMD2(9, 34)], [SIMD2(0, 0)]], triggers: ["a", "b", "a"].map { ($0, r()) })
+            let w1 = P2World(P2WorldDef(gravity: V2(0, 15))), w2 = P2World(P2WorldDef(gravity: V2(0, 15)))
+            let b1 = oldBody(t, c, w1, s); var names: [String] = []
+            var shape = P2ShapeDef(); shape.friction = t.friction; shape.categoryBits = t.category; shape.maskBits = t.mask
+            let b2 = w2.createTileBody(c, layout: P2TileLayout(t.map, origin: t.origin, scale: t.scale), scale: s, shape: shape) { n in if let k = names.firstIndex(of: n) { return Int32(k + 1) }; names.append(n); return Int32(names.count) }
+            if b1.0 != b2 || b1.1 != names { bad += 1 }
+            let at = V2(Float(t.origin.x) + Float.random(in: 50 ... 500) * t.scale, Float(t.origin.y)) / s
+            func hero(_ w: P2World) -> Int32 { let b = w.createBody(P2BodyDef(type: .kinematic, position: at)); w.addShape(b, .box(halfWidth: 8 / s, halfHeight: 12 / s, center: .zero, angle: 0, radius: 0)); return b }
+            func crate(_ w: P2World) -> Int32 { let b = w.createBody(P2BodyDef(type: .dynamic, position: at + V2(1.5, 0))); w.addShape(b, .box(halfWidth: 0.3, halfHeight: 0.3, center: .zero, angle: 0, radius: 0)); return b }
+            let h1 = hero(w1), h2 = hero(w2), k1 = crate(w1), k2 = crate(w2)
+            let r0 = rec(["speed", "acceleration", "airControl", "coyote", "buffer", "slope", "airJumps", "snap", "maxFall", "lowJumpGravity", "fallGravity", "gravityScale", "jumpHeight", "keys"]), size = CGSize(width: 16, height: 24)
+            var old = oldController(r0, size, h1, w1, s), new = P2Controller(body: h2, id: "x", spec: r0, size: size, scale: s, position: w2.position(h2), category: 1, mask: .max)
+            if old.tuning != new.tuning || old.halfSize != new.halfSize || old.keys != new.keys || old.jumpHeight != new.jumpHeight || old.gravityScale != new.gravityScale { bad += 1 }
+            var held: Set<String> = []
+            for i in 0 ..< 400 {
+                if i % 25 == 0 { held = Set(["a", "d", "left", "right", "space", "w", "s", "down", "up"].filter { _ in Int.random(in: 0 ... 3) == 0 }) ; let extra = LoomPlatformerInput(move: Float.random(in: -1 ... 1), jump: Bool.random()); old.input = extra; new.input = extra }
+                oldStep(&old, w1, held, 1 / 120); new.step(1 / 120, held: P2Controller.input(held: held), in: w2)
+                w1.step(1 / 120); w2.step(1 / 120); steps += 1
+                if old.state.landed { landed += 1 }
+                if old.state != new.state || w1.position(h1) != w2.position(h2) || w1.position(k1) != w2.position(k2) { bad += 1 }
+            }
+        }
+        print("COMPARE controllers steps", steps, "landings", landed, "different", bad); XCTAssertEqual(bad, 0)
+    }
+    func oldController(_ r: LoomRecord, _ size: CGSize, _ body: Int32, _ world: P2World, _ s: Float) -> LoomGame2D.Controller {
+        let e = El(), game = LoomGame2D.Game()
+        var t = LoomPlatformerTuning()
+        t.speed = LoomPhysicsPlugin.float(r["speed"], 220, 0...20_000) / s
+        t.acceleration = LoomPhysicsPlugin.float(r["acceleration"], 2400, 0...200_000) / s
+        t.deceleration = t.acceleration * 1.2
+        t.airAcceleration = t.acceleration * LoomPhysicsPlugin.float(r["airControl"], 0.65, 0...1)
+        t.coyoteTime = LoomPhysicsPlugin.float(r["coyote"], 0.1, 0...1)
+        t.jumpBuffer = LoomPhysicsPlugin.float(r["buffer"], 0.12, 0...1)
+        t.slopeDegrees = LoomPhysicsPlugin.float(r["slope"], 50, 0...89)
+        t.airJumps = Int(LoomPhysicsPlugin.float(r["airJumps"], 0, 0...8))
+        t.snap = LoomPhysicsPlugin.float(r["snap"], 8, 0...200) / s
+        t.maxFallSpeed = LoomPhysicsPlugin.float(r["maxFall"], 1200, 1...20_000) / s
+        t.lowJumpGravity = LoomPhysicsPlugin.float(r["lowJumpGravity"], 2.6, 1...10)
+        t.fallGravity = LoomPhysicsPlugin.float(r["fallGravity"], 1.7, 0.1...10)
+        t.skin = 0.01
+        let half = V2(Float(size.width), Float(size.height)) / (2 * s) - V2(0.005, 0.005)
+        let c = LoomGame2D.Controller(body: body, id: e.style.id, tuning: t, state: LoomPlatformerState(position: world.position(body)),
+                                      keys: r["keys"]?.isTruthy ?? true, halfSize: vmax(half, V2(0.01, 0.01)),
+                                      gravityScale: LoomPhysicsPlugin.float(r["gravityScale"], 1, -100...100),
+                                      jumpHeight: LoomPhysicsPlugin.float(r["jumpHeight"], 80, 0...20_000) / s,
+                                      category: game.bits(r["layer"]) ?? LoomPhysicsMaterial.bits(r["category"], default: 1),
+                                      mask: game.bits(r["collidesWith"]) ?? LoomPhysicsMaterial.bits(r["mask"], default: .max))
+        return c
+    }
+    func oldStep(_ c0: inout LoomGame2D.Controller, _ world: P2World, _ k: Set<String>, _ h: Float) {
+        let c = c0
+        let left = k.contains("left") || k.contains("a"), right = k.contains("right") || k.contains("d")
+        let keys = LoomPlatformerInput(move: (right ? 1 : 0) - (left ? 1 : 0), jump: k.contains("space") || k.contains("up") || k.contains("w"), down: k.contains("down") || k.contains("s"))
+            var input = c.input
+            if c.keys {
+                input.move = max(-1, min(1, input.move + keys.move))
+                input.jump = input.jump || keys.jump
+                input.down = input.down || keys.down
+            }
+            var t = c.tuning
+            let g = world.gravity.y * c.gravityScale
+            t.jumpSpeed = (2 * max(g, 0) * c.jumpHeight).squareRoot()
+            var st = c.state
+            let start = world.position(c.body)
+            st.position = start
+            LoomPlatformer.step(&st, input: input, tuning: t, gravity: g, halfSize: c.halfSize, dt: h,
+                                world: P2PlatformerWorld(world: world, body: c.body, category: c.category, mask: c.mask))
+            let v = (st.position - start) / h
+            world.setLinearVelocity(c.body, v)
+            if v != .zero { world.wake(c.body) }
+        c0.state = st
+    }
+}
+extension LoomRecord { var pairsList: [(String, Value)] { ["_0", "at", "smoothing", "deadZone", "lookAhead", "lookAheadSmoothing", "zoom", "shake", "shakeDecay", "bounds"].compactMap { k in self[k].map { (k, $0) } } } }

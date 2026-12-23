@@ -1,0 +1,36 @@
+name: mac-check
+on:
+  push:
+    branches: [mac-2d]
+permissions:
+  contents: read
+jobs:
+  loom2d:
+    name: ${{ matrix.tree }}
+    runs-on: macos-26-intel
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {tree: base, sha: 317d73534a030f9deb0f9f7b70871f599160a38e}
+          - {tree: change, sha: 0d2c14eada2a9cb7f3daaad07880e3e1c7d656dd}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sources
+        shell: bash
+        run: |
+          git clone -q --no-checkout https://github.com/ZHURIk29/Loom.git t; cd t
+          git cat-file -e ${{ matrix.sha }} 2>/dev/null || git fetch -q https://github.com/TelegramMessenger/Loom.git main
+          git checkout -q ${{ matrix.sha }}
+          if [ ${{ matrix.tree }} = change ]; then cp ../OldRulesCompare.swift.txt Tests/Loom2DPortableTests/OldRulesCompare.swift; fi
+      - name: Build
+        shell: bash
+        run: cd t; set -o pipefail; swift build --build-tests 2>&1 | grep -E 'error|warning: .*Loom2D|Build|Compiling|Linking' | grep -E 'error|warning|Build' | tail -60
+      - name: Tests
+        if: always()
+        shell: bash
+        run: |
+          cd t; swift test --skip-build --filter 'Loom2DTests|Loom2DPortableTests|GameCore3DTests|UnsafeInventory' > log.txt 2>&1; echo "exit $?"
+          grep -E '^COMPARE|error:|Executed' log.txt | cut -c1-300 | tail -150
+          grep -oE "Test Case .*(passed|failed|skipped)" log.txt | sed -E "s/Test Case '-\[[A-Za-z0-9]+\.//; s/\]'//" | sort -u | sed 's/^/T /'
