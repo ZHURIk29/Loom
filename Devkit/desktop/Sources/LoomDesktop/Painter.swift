@@ -420,7 +420,7 @@ final class Painter {
         if hidesDividers, e.kind == .divider { return }
         if e.kind.isTransparent { return drawChildren(e, canvas, visible) }
         if !raised { drawLeaving(transitions.leaving(before: e), of: e.layoutParent, canvas, visible) }
-        if look.holdsBody, bodies?.hides(e) == true { return }
+        if look.holdsBody, isUnseen(e) { return }
         let canvas = shaken(e, canvas)
         var c = canvas
         if isCalm, look.isPlain, look.children == nil, !isGuarded, swells.isEmpty, !e.rightToLeft, canvas.t.isStraight, animations.leaves(e) {
@@ -570,6 +570,9 @@ final class Painter {
                 paint(e, look, shown, clipped, bounds, radii, resting: resting, region)
             }
             return
+        }
+        if look.holdsBody, let mask = bodyMask(e, bounds) {
+            return masked(e, mask, c, bounds, visible) { paint(e, look, shown, c, bounds, radii, resting: resting, visible) }
         }
         let hasMask = usesMask && look.hasMask
         if hasMask, let strips = maskStrips(e, c, bounds) {
@@ -727,7 +730,7 @@ final class Painter {
             for (child, look) in shownChildren(parent) {
                 if child.kind.isTransparent {
                     collect(child)
-                } else if bodies?.hides(child) != true {
+                } else if !isUnseen(child) {
                     let shown = animated(child)
                     if look.oneSided, (shown?.turn ?? Turn(child)).facesAway { continue }
                     let frame = shown?.frame ?? child.frame

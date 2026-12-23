@@ -14,6 +14,7 @@ enum ElementMask {
     case image(UInt32, CGSize, mode: String)
     case vectorImage(LoomVector)
     case content(Element)
+    case outline([CGPoint])
 
     var isImage: Bool {
         if case .image = self { return true }
@@ -27,6 +28,9 @@ enum ElementMask {
             let reach = strokes.map { $0.width }.max() ?? 0
             return box.insetBy(dx: CGFloat(-reach), dy: CGFloat(-reach))
         case .image, .vectorImage: return bounds
+        case let .outline(points):
+            guard let first = points.first else { return .null }
+            return points.reduce(CGRect(origin: first, size: .zero)) { $0.union(CGRect(origin: $1, size: .zero)) }
         case let .content(mask): return bounds.union(mask.frame)
         }
     }
@@ -95,7 +99,7 @@ extension Painter {
         guard let ink = ink(e) else { return true }
         switch mask {
         case .image: return e.kind != .circle
-        case .content, .vectorImage: return false
+        case .content, .vectorImage, .outline: return false
         case let .shape(rect, radius):
             guard e.kind != .circle || radius == radii.tl else { return false }
             c.fill(rect, Radii(radius), ink)
@@ -127,6 +131,7 @@ extension Painter {
     private func draw(_ mask: ElementMask, _ bounds: CGRect, _ ink: Ink, _ c: Canvas) {
         switch mask {
         case .content: break
+        case let .outline(points): c.fill(points, ink)
         case let .shape(rect, radius): c.fill(rect, Radii(radius), ink)
         case let .image(id, size, mode): stencil(id, size, mode, c, bounds, ink)
         case let .vectorImage(vector):

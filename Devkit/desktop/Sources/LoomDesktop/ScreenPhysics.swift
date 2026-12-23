@@ -46,6 +46,21 @@ extension LoomPhysicsSimulation: ElementBodies {
     func chains(in container: Element) -> [BodyChain] {
         chainLines(in: container).map { BodyChain(points: $0.points, width: Double($0.width), color: $0.color.flatMap { ColorRef($0) }) }
     }
+
+    func softBodies(in container: Element) -> [SoftBody] { deformableLooks(in: container).map(SoftBody.init) }
+
+    func softBody(of element: Element) -> SoftBody? { deformableLook(of: element).map(SoftBody.init) }
+}
+
+private extension SoftBody {
+    init(_ look: LoomDeformableLook) {
+        element = look.element
+        switch look.form {
+        case let .body(outline): form = .body(outline)
+        case let .edges(edges, width): form = .edges(edges, width: Double(width))
+        case let .particles(centers, radius): form = .particles(centers, radius: Double(radius))
+        }
+    }
 }
 #else
 import Foundation
