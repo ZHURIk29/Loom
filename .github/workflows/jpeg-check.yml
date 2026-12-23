@@ -1,0 +1,32 @@
+name: jpeg-check
+on:
+  push:
+    branches: [check-jpeg]
+permissions:
+  contents: read
+jobs:
+  apple:
+    runs-on: macos-26-intel
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift run -c release --package-path jpg jpg $PWD/chk/jpg.txt
+  tests:
+    runs-on: macos-26-intel
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 3}
+      - name: Fixed
+        run: |
+          set +eo pipefail
+          swift test --filter 'LoomGLTFTests|SHA256Tests|UnsafeInventoryTests' > t.log 2>&1; c=$?; grep -E 'error:|Executed|failed' t.log | cut -c1-300 | tail -15; exit $c
+      - name: Without the gray fix
+        if: always()
+        run: |
+          set +eo pipefail
+          python3 - <<'P'
+          p="Sources/LoomGLTF/GLTFTextureDecoder.swift"; t=open(p).read(); assert t.count("image = isDeepGray ?")==1
+          open(p,"w").write(t.replace("image = isDeepGray ?","image = isDeepGray && data.isEmpty ?"))
+          P
+          swift test --filter GLTFJPEGTests > t.log 2>&1; grep -E 'error:|Executed' t.log | cut -c1-260 | tail -8; grep -q "testDeepGrayTexturesKeepEveryRow]' failed" t.log && echo "test catches the bug"
