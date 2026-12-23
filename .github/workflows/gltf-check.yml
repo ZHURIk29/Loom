@@ -1,0 +1,25 @@
+name: gltf-check
+on:
+  push:
+    branches: [check-gltf]
+permissions:
+  contents: read
+env:
+  PNGVEC: ${{ github.workspace }}/chk/png.txt
+jobs:
+  gray:
+    runs-on: macos-26-intel
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test --filter 'LoomGLTFTests|LoomGameTests|UnsafeInventory|GlyphMaterialTests'
+  base:
+    runs-on: macos-26-intel
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          repository: TelegramMessenger/Loom
+          ref: f54de8db4c8b1da9b765b3a8098b12a27d52b785
+      - run: swift test --filter GlyphMaterialTests
