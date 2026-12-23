@@ -13,7 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {tree: change, sha: 6266337e4b2c25a03267fb05daab75af3820b7a6}
+          - {tree: change, sha: 243121d567707cc01741131af102790556f2800c}
     steps:
       - uses: actions/checkout@v4
       - name: Sources
@@ -30,6 +30,13 @@ jobs:
       - name: Tests
         shell: bash
         run: |
-          cd t; swift test --skip-build --filter 'Loom2DTests|Loom2DPortableTests|GameCore3DTests|UnsafeInventory' > log.txt 2>&1; echo "exit $?"
+          cd t; swift test --skip-build --filter 'Loom2DTests|Loom2DPortableTests|FlatJSONEncodingTests|UnsafeInventory' > log.txt 2>&1; echo "exit $?"
           grep -E '^COMPARE|error:|Executed' log.txt | cut -c1-300 | tail -150
           grep -oE "Test Case .*(passed|failed|skipped)" log.txt | sed -E "s/Test Case '-\[[A-Za-z0-9]+\.//; s/\]'//" | sort -u | sed 's/^/T /'
+      - name: Without the settings
+        shell: bash
+        run: |
+          cd t; python3 - <<'E'
+          P="Sources/Loom2D/Game2D.swift"; t=open(P).read(); a=t.index("        l.magnificationFilter"); b=t.index("        return l", a); open(P,"w").write(t[:a]+t[b:])
+          E
+          git diff --stat; swift test --filter testChunkLayersKeepPixelArtSharp > m.txt 2>&1; echo "mutant exit $?"; grep -E 'error:|Executed' m.txt | cut -c1-250 | head
