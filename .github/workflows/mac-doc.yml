@@ -1,0 +1,44 @@
+name: mac-doc
+on:
+  push:
+    branches: [mac-doc]
+permissions:
+  contents: read
+jobs:
+  test:
+    name: ${{ matrix.tree }}
+    runs-on: macos-26-intel
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {tree: base, sha: 653a97b982a322b7b1edbf3dbb8d51103271813a}
+          - {tree: change, sha: 4ab22e2b91a78c6e4cdd0422d534d8db50074f1d}
+    steps:
+      - name: Sources
+        shell: bash
+        run: |
+          git config --global url.https://github.com/.insteadOf git@github.com:
+          git clone -q --filter=blob:none --no-checkout https://github.com/ZHURIk29/telegram-macos.git t; cd t
+          git cat-file -e ${{ matrix.sha }} 2>/dev/null || git fetch -q https://github.com/TelegramMessenger/telegram-macos.git loom
+          git checkout -q ${{ matrix.sha }}
+          for m in packages/Loom submodules/regex submodules/libprisma submodules/tlottie third-party/twidget submodules/nova submodules/tinyasr; do git submodule update -q --init --depth 1 -- $m || echo "error: no $m"; done
+          rmdir submodules/telegram-ios; git clone -q --depth 1 --filter=blob:none https://github.com/TelegramMessenger/Telegram-iOS.git submodules/telegram-ios
+          rm -rf submodules/telegram-ios/submodules/RingBuffer; ln -s ../../../packages/RingBuffer submodules/telegram-ios/submodules/RingBuffer
+      - name: DocumentXPC
+        shell: bash
+        run: |
+          cd t; swift test --package-path packages/DocumentXPC > ../doc.log 2>&1; c=$?
+          grep -E 'error:|Fatal|Executed' ../doc.log | sort -u | cut -c1-300 | head -60
+          grep -oE "Test Case '-\[[^]]+\]' (passed|failed)" ../doc.log | sort | sed 's/^/T /'; tail -5 ../doc.log; exit $c
+      - name: InstantPageRendering
+        if: always()
+        shell: bash
+        run: |
+          cd t; swift build --package-path packages/InstantPageRendering > ../page.log 2>&1; c=$?; grep -E 'error' ../page.log | sort -u | cut -c1-300 | head -30; tail -5 ../page.log; exit $c
+      - name: InputTextView
+        if: always()
+        shell: bash
+        run: |
+          cd t; swift build --build-tests --package-path packages/InputTextView > ../input.log 2>&1; c=$?; grep -E 'error' ../input.log | sort -u | cut -c1-300 | head -30; tail -5 ../input.log; exit $c
